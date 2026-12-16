@@ -5,9 +5,10 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Pacotes com binário/Node puro: não passam pelo bundler.
   serverExternalPackages: ["@sparticuz/chromium", "playwright-core"],
-  // O Chromium serverless fica em arquivos .br que o rastreador não detecta.
+  // O Chromium serverless fica em arquivos .br, e o playwright-core carrega
+  // arquivos (browsers.json etc.) de forma dinâmica: o rastreador não detecta.
   outputFileTracingIncludes: {
-    "/api/**": ["./node_modules/@sparticuz/chromium/bin/**"],
+    "/api/**": ["./node_modules/@sparticuz/chromium/bin/**", "./node_modules/playwright-core/**"],
   },
   turbopack: {
     rules: {
