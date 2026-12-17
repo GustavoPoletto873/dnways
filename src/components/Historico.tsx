@@ -16,7 +16,17 @@ export type ItemHistorico = {
   cargas: number;
   arquivos: number;
   bytes: number;
+  /** Busca pela amostra: as datas consultadas e o nome da planilha. */
+  datas?: string[];
+  amostra?: string;
 };
+
+/** "15/12/2026", "01/12/2026 a 15/12/2026" ou "Amostra · 4 datas". */
+export function quandoTexto(i: Pick<ItemHistorico, "dataInicial" | "dataFim" | "datas">) {
+  return i.datas?.length
+    ? `Amostra · ${i.datas.length} data${i.datas.length === 1 ? "" : "s"}`
+    : periodoTexto(i.dataInicial, i.dataFim);
+}
 
 type Props = {
   itens: ItemHistorico[];
@@ -90,7 +100,9 @@ export function Historico({ itens, agora, desabilitado, onUsar, onRepetir, onLim
                       >
                         <span className="block truncate text-sm font-medium text-zinc-800">{abreviarFundo(i.carteiraNome)}</span>
                         <span className="flex gap-1.5 text-xs">
-                          <span className="shrink-0 text-zinc-500">{periodoTexto(i.dataInicial, i.dataFim)}</span>
+                          <span className="shrink-0 text-zinc-500" title={i.amostra}>
+                            {quandoTexto(i)}
+                          </span>
                           <span className="text-zinc-300">·</span>
                           <span className={`truncate ${r.cor}`}>{r.texto}</span>
                         </span>
@@ -102,7 +114,7 @@ export function Historico({ itens, agora, desabilitado, onUsar, onRepetir, onLim
                         type="button"
                         disabled={desabilitado}
                         onClick={() => onRepetir(i)}
-                        aria-label={`Rodar de novo: ${abreviarFundo(i.carteiraNome)} em ${periodoTexto(i.dataInicial, i.dataFim)}`}
+                        aria-label={`Rodar de novo: ${abreviarFundo(i.carteiraNome)}, ${quandoTexto(i)}`}
                         title="Rodar de novo"
                         className="absolute right-2 z-10 grid size-8 translate-x-2 place-items-center rounded-xl bg-white text-zinc-500 opacity-0 shadow-sm ring-1 ring-zinc-200 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 hover:text-emerald-700 focus-visible:translate-x-0 focus-visible:opacity-100 disabled:hidden"
                       >

@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { Check, FileDown, LoaderCircle, LogOut, Pause, TriangleAlert } from "lucide-react";
-import type { Execucao } from "@/hooks/useExecucao";
+import { progressoAmostra, type Execucao } from "@/hooks/useExecucao";
 
 const FASES: Record<string, string> = {
   login: "Entrando no dnways",
@@ -14,11 +14,16 @@ const FASES: Record<string, string> = {
 function status(estado: Execucao): { chave: string; texto: string; tom: string; icone: React.ReactNode } {
   const total = estado.cargas?.length ?? 0;
   const feitas = estado.cargas?.filter((c) => !["pendente", "baixando"].includes(c.status)).length ?? 0;
+  const nDatas = estado.consultas?.length ?? 0;
   switch (estado.status) {
     case "rodando":
       return {
         chave: `rodando-${estado.fase}`,
-        texto: estado.fase === "baixando" && total ? `Baixando ${feitas}/${total}` : FASES[estado.fase ?? "login"] + "…",
+        texto: nDatas
+          ? `Data ${(estado.consultaAtual ?? 0) + 1}/${nDatas} · ${FASES[estado.fase ?? "login"]}…`
+          : estado.fase === "baixando" && total
+            ? `Baixando ${feitas}/${total}`
+            : FASES[estado.fase ?? "login"] + "…",
         tom: "bg-emerald-50 text-emerald-800 ring-emerald-200",
         icone: <LoaderCircle className="size-3.5 animate-spin" aria-hidden />,
       };
@@ -70,6 +75,7 @@ export function Cabecalho({ estado }: { estado: Execucao }) {
   const rodando = estado.status === "rodando" || estado.status === "zipando";
   const total = estado.cargas?.length ?? 0;
   const feitas = estado.cargas?.filter((c) => !["pendente", "baixando"].includes(c.status)).length ?? 0;
+  const progresso = estado.consultas ? progressoAmostra(estado) : total ? feitas / total : 0;
 
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200/70 bg-white/70 backdrop-blur-xl backdrop-saturate-150">
@@ -97,12 +103,12 @@ export function Cabecalho({ estado }: { estado: Execucao }) {
             role="status"
           >
             {/* barra de progresso dentro da pílula enquanto baixa */}
-            {rodando && total > 0 && (
+            {rodando && progresso > 0 && (
               <motion.span
                 aria-hidden
                 className="absolute inset-y-0 left-0 bg-emerald-200/50"
                 initial={{ width: 0 }}
-                animate={{ width: `${(feitas / total) * 100}%` }}
+                animate={{ width: `${progresso * 100}%` }}
                 transition={{ type: "spring", stiffness: 80, damping: 20 }}
               />
             )}

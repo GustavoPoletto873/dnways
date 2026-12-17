@@ -11,6 +11,8 @@ import {
   Globe,
   HardDrive,
   Layers,
+  LoaderCircle,
+  Minus,
   Paperclip,
   Pause,
   RotateCcw,
@@ -20,7 +22,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import type { CargaEstado, Execucao } from "@/hooks/useExecucao";
+import { progressoAmostra, type CargaEstado, type ConsultaData, type Execucao, type StatusConsulta } from "@/hooks/useExecucao";
 import type { Fase } from "@/lib/protocolo";
 import {
   abreviarFundo,
@@ -46,14 +48,18 @@ type Props = {
   estado: Execucao;
   agora: number;
   autoBaixou: boolean;
-  previa: { fundo: string | null; dataInicial: string; dataFim: string };
+  previa: { fundo: string | null; dataInicial: string; dataFim: string; datas?: string[] };
   ehMac: boolean;
   onCancelar: () => void;
   onBaixarZip: () => void;
   onNova: () => void;
   onRepetir: () => void;
+  /** Amostra: roda de novo só estas datas. */
+  onRepetirDatas: (datas: string[]) => void;
   onSugestao: (ini: string, fim: string) => void;
 };
+
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 const mola = { type: "spring", stiffness: 380, damping: 30 } as const;
 
@@ -199,7 +205,20 @@ function CentroAnel({ estado, concluidas, total }: { estado: Execucao; concluida
   let chave = "";
   let conteudo: React.ReactNode = null;
 
-  if (status === "rodando" && fase === "baixando" && total > 0) {
+  if (status === "rodando" && estado.consultas) {
+    const n = estado.consultas.length;
+    const feitas = estado.consultas.filter((c) => c.status !== "pendente" && c.status !== "rodando").length;
+    chave = "datas";
+    conteudo = (
+      <>
+        <span className="text-3xl leading-none font-semibold tracking-tight text-zinc-900">
+          <NumeroAnimado valor={feitas} />
+          <span className="text-lg font-medium text-zinc-400">/{n}</span>
+        </span>
+        <span className="mt-1 text-[11px] font-medium tracking-wider text-zinc-400 uppercase">datas</span>
+      </>
+    );
+  } else if (status === "rodando" && fase === "baixando" && total > 0) {
     chave = "contagem";
     conteudo = (
       <>
@@ -264,6 +283,103 @@ function CentroAnel({ estado, concluidas, total }: { estado: Execucao; concluida
 }
 
 /* ------------------------------------------------------------------ */
+/* Datas da amostra                                                    */
+/* ------------------------------------------------------------------ */
+
+const ESTILO_CONSULTA: Record<StatusConsulta, string> = {
+  pendente: "bg-white text-zinc-400 ring-zinc-200",
+  rodando: "bg-emerald-50 text-emerald-800 ring-emerald-400",
+  ok: "bg-emerald-600 text-white ring-emerald-600",
+  vazia: "bg-zinc-100 text-zinc-500 ring-zinc-200",
+  erro: "bg-rose-50 text-rose-700 ring-rose-300",
+  cancelada: "bg-white text-zinc-400 ring-zinc-200 line-through",
+};
+
+function dicaConsulta(c: ConsultaData) {
+  switch (c.status) {
+    case "pendente":
+      return "Na fila";
+    case "rodando":
+      return "Buscando agora";
+    case "ok":
+      return `${plural(c.arquivos, "arquivo", "arquivos")} de ${plural(c.cargas, "carga", "cargas")}`;
+    case "vazia":
+      return c.cargas ? `${plural(c.cargas, "carga", "cargas")} sem anexos` : "Nenhuma carga no dnways";
+    case "erro":
+      return c.erro ?? "Falhou";
+    case "cancelada":
+      return "Cancelada";
+  }
+}
+
+function DatasDaBusca({ consultas }: { consultas: ConsultaData[] }) {
+  const feitas = consultas.filter((c) => c.status !== "pendente" && c.status !== "rodando").length;
+  return (
+    <div className="mt-6">
+      <p className="mb-2 flex items-center justify-between text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+        <span>Datas da amostra</span>
+        <span className="font-medium tracking-normal normal-case tabular-nums">
+          {feitas} de {consultas.length}
+        </span>
+      </p>
+      <ul className="flex flex-wrap gap-1.5" aria-label="Datas da amostra">
+        {consultas.map((c, i) => (
+          <motion.li
+            key={c.data}
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: "spring", stiffness: 500, damping: 28, delay: Math.min(i, 24) * 0.02 }}
+            title={`${br(c.data)}: ${dicaConsulta(c)}`}
+            className={`relative flex h-7 items-center gap-1.5 rounded-full pr-2 pl-1.5 text-xs font-medium tabular-nums ring-1 transition-colors duration-500 ring-inset ${ESTILO_CONSULTA[c.status]}`}
+          >
+            {c.status === "rodando" && (
+              <span aria-hidden className="absolute -inset-0.5 animate-pulse rounded-full ring-2 ring-emerald-400/40" />
+            )}
+            <span className="grid size-4 place-items-center">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={c.status}
+                  initial={{ scale: 0, rotate: -60 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  exit={{ scale: 0 }}
+                  transition={{ type: "spring", stiffness: 600, damping: 20 }}
+                  className="grid place-items-center"
+                >
+                  {c.status === "rodando" ? (
+                    <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+                  ) : c.status === "ok" ? (
+                    <Check className="size-3.5" strokeWidth={3} aria-hidden />
+                  ) : c.status === "vazia" ? (
+                    <Minus className="size-3.5" aria-hidden />
+                  ) : c.status === "erro" ? (
+                    <X className="size-3.5" strokeWidth={3} aria-hidden />
+                  ) : c.status === "cancelada" ? (
+                    <Pause className="size-3" aria-hidden />
+                  ) : (
+                    <span className="size-1.5 rounded-full bg-current opacity-60" />
+                  )}
+                </motion.span>
+              </AnimatePresence>
+            </span>
+            {br(c.data)}
+            {c.status === "ok" && (
+              <motion.span
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ type: "spring", stiffness: 600, damping: 16 }}
+                className="rounded-full bg-white/25 px-1.5 text-[10px]"
+              >
+                {c.arquivos}
+              </motion.span>
+            )}
+          </motion.li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Atividade ao vivo                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -302,6 +418,7 @@ const ArquivosRecentes = memo(function ArquivosRecentes({ cargas }: { cargas: Ca
 function Atividade({ estado, total }: { estado: Execucao; total: number }) {
   const { recebendo, params, cargas } = estado;
   const atual = cargas?.find((c) => c.status === "baixando");
+  const consulta = estado.consultas && estado.consultaAtual !== null ? estado.consultas[estado.consultaAtual] : null;
   let chave: string;
   let texto: string;
   if (estado.status === "zipando") {
@@ -316,9 +433,16 @@ function Atividade({ estado, total }: { estado: Execucao; total: number }) {
   } else if (estado.fase === "abrindo") {
     chave = "abrindo";
     texto = "Abrindo Importação e Monitor de Cessões › Cargas…";
+  } else if (estado.fase === "consultando" && consulta) {
+    chave = `consultando-${consulta.data}`;
+    texto = `Consultando cargas com aquisição em ${br(consulta.data)}…`;
   } else if (estado.fase === "consultando" && params) {
     chave = "consultando";
     texto = `Consultando cargas de ${br(params.dataInicial)}${params.dataFim !== params.dataInicial ? ` a ${br(params.dataFim)}` : ""}…`;
+  } else if (atual && atual.data) {
+    const daData = cargas!.filter((c) => c.data === atual.data);
+    chave = `carga-${atual.indice}`;
+    texto = `${brCurto(atual.data)} · carga ${daData.indexOf(atual) + 1} de ${daData.length}: ${atual.arquivoCarga || atual.idHeader}`;
   } else if (atual) {
     chave = `carga-${atual.indice}`;
     texto = `Carga ${atual.indice} de ${total}: ${atual.arquivoCarga || atual.idHeader}`;
@@ -422,11 +546,44 @@ function Bloco({
   );
 }
 
-function Desfecho({ estado, autoBaixou, onBaixarZip, onNova, onRepetir, onSugestao }: Props) {
-  const { status, resumo, zip, params, erro } = estado;
+function Desfecho({ estado, agora, autoBaixou, onBaixarZip, onNova, onRepetir, onRepetirDatas, onSugestao }: Props) {
+  const { status, resumo, zip, params, erro, consultas } = estado;
   if (!params) return null;
   const nTotal = estado.cargas?.length ?? 0;
   const faltaram = resumo ? resumo.cargas - resumo.processadas : 0;
+  const segundos = ((estado.fimEm ?? agora) - (estado.inicio ?? agora)) / 1000;
+  const falharam = consultas?.filter((c) => c.status === "erro") ?? [];
+  const semCargas = consultas?.filter((c) => c.status === "vazia" && c.cargas === 0) ?? [];
+
+  // Amostra: o que não deu certo em cada data, com o atalho para rodar só essas de novo.
+  const avisoDatas = (mostrarSemCargas: boolean) =>
+    consultas && (falharam.length > 0 || (mostrarSemCargas && semCargas.length > 0)) ? (
+      <div className="mt-3 space-y-2">
+        {falharam.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200/70">
+            <TriangleAlert className="size-4 shrink-0 text-amber-600" aria-hidden />
+            <span className="min-w-0 flex-1">
+              Não deu certo em {plural(falharam.length, "data", "datas")}: {falharam.map((c) => br(c.data)).join(", ")}.
+            </span>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => onRepetirDatas(falharam.map((c) => c.data))}
+              className="inline-flex items-center gap-1.5 font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-950"
+            >
+              <RotateCcw className="size-3.5" aria-hidden />
+              Tentar de novo {falharam.length === 1 ? "essa data" : "essas datas"}
+            </motion.button>
+          </div>
+        )}
+        {mostrarSemCargas && semCargas.length > 0 && (
+          <p className="flex items-start gap-1.5 text-xs text-zinc-500">
+            <SearchX className="mt-px size-3.5 shrink-0" aria-hidden />
+            Sem cargas no dnways em {semCargas.map((c) => br(c.data)).join(", ")}.
+          </p>
+        )}
+      </div>
+    ) : null;
 
   const nova = (
     <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onNova} className={botaoSecundario}>
@@ -482,6 +639,20 @@ function Desfecho({ estado, autoBaixou, onBaixarZip, onNova, onRepetir, onSugest
         {zip && ` O .zip tem os ${estado.arquivos} arquivo(s) que chegaram até a falha.`}
       </Bloco>
     );
+  } else if (nTotal === 0 && consultas) {
+    conteudo = (
+      <>
+        <Bloco
+          tom="neutro"
+          icone={<SearchX className="size-5 text-zinc-400" aria-hidden />}
+          titulo={falharam.length ? "Nenhuma carga encontrada" : `Nenhuma carga nas ${plural(consultas.length, "data", "datas")} da amostra`}
+          acoes={nova}
+        >
+          O dnways não tem cargas de {abreviarFundo(params.carteiraNome)} com essas datas de aquisição (tipo de arquivo: Todos).
+        </Bloco>
+        {avisoDatas(false)}
+      </>
+    );
   } else if (nTotal === 0) {
     const dia = params.dataInicial === params.dataFim;
     const anterior = diaUtilAnterior(params.dataInicial);
@@ -513,12 +684,16 @@ function Desfecho({ estado, autoBaixou, onBaixarZip, onNova, onRepetir, onSugest
     );
   } else if (estado.arquivos === 0) {
     conteudo = (
-      <Bloco tom="neutro" icone={<Paperclip className="size-5 text-zinc-400" aria-hidden />} titulo="Nenhum anexo para baixar" acoes={nova}>
-        {nTotal} carga(s) encontrada(s), mas nenhuma tem arquivos na coluna Ações.
-      </Bloco>
+      <>
+        <Bloco tom="neutro" icone={<Paperclip className="size-5 text-zinc-400" aria-hidden />} titulo="Nenhum anexo para baixar" acoes={nova}>
+          {nTotal} carga(s) encontrada(s), mas nenhuma tem arquivos na coluna Ações.
+        </Bloco>
+        {avisoDatas(true)}
+      </>
     );
   } else {
     const comArquivos = estado.cargas?.filter((c) => c.arquivos.length > 0).length ?? 0;
+    const datasComArquivos = consultas?.filter((c) => c.status === "ok").length ?? 0;
     conteudo = (
       <div role="status">
         <p className="text-2xl font-semibold tracking-tight text-zinc-900">
@@ -526,15 +701,18 @@ function Desfecho({ estado, autoBaixou, onBaixarZip, onNova, onRepetir, onSugest
         </p>
         <p className="mt-0.5 text-sm text-zinc-500">
           {comArquivos === nTotal ? `De ${nTotal} carga${nTotal === 1 ? "" : "s"}` : `De ${comArquivos} das ${nTotal} cargas encontradas`}
+          {consultas && ` em ${plural(datasComArquivos, "data", "datas")}`}
           {" · "}
-          {tamanho(estado.bytes)} · {resumo ? duracao(resumo.segundos) : ""}
+          {tamanho(estado.bytes)} · {duracao(segundos)}
         </p>
         {faltaram > 0 && (
           <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm text-amber-800">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Faltaram {faltaram} carga(s) por causa do tempo limite do servidor. Rode de novo com um período menor.
+            Faltaram {faltaram} carga(s) por causa do tempo limite do servidor.
+            {consultas ? " Rode de novo a data em que isso aconteceu." : " Rode de novo com um período menor."}
           </p>
         )}
+        {avisoDatas(true)}
         {zip && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
@@ -600,6 +778,16 @@ function estimativa(cargas: CargaEstado[] | null, agora: number): number | null 
   return (faltam * media + resto) / 1000;
 }
 
+function estimativaAmostra(consultas: ConsultaData[], agora: number): number | null {
+  const feitas = consultas.filter((c) => c.inicio && c.fim && (c.status === "ok" || c.status === "vazia"));
+  if (feitas.length === 0) return null;
+  const media = feitas.reduce((s, c) => s + (c.fim! - c.inicio!), 0) / feitas.length;
+  const pendentes = consultas.filter((c) => c.status === "pendente").length;
+  const atual = consultas.find((c) => c.status === "rodando");
+  const resto = atual?.inicio ? Math.max(0, media - (agora - atual.inicio)) : 0;
+  return (pendentes * media + resto) / 1000;
+}
+
 function Ladrilho({ icone, rotulo, children, extra }: { icone: React.ReactNode; rotulo: string; children: React.ReactNode; extra?: React.ReactNode }) {
   return (
     <div className="min-w-0 rounded-2xl bg-zinc-50/80 px-3.5 py-3 ring-1 ring-zinc-100">
@@ -621,11 +809,21 @@ function VisaoExecucao(props: Props) {
   const total = cargas?.length ?? 0;
   const concluidas = cargas?.filter((c) => !["pendente", "baixando", "nao-processada"].includes(c.status)).length ?? 0;
   const segundos = Math.max(0, ((estado.fimEm ?? agora) - (estado.inicio ?? agora)) / 1000);
-  const eta = rodando && estado.fase === "baixando" ? estimativa(cargas, agora) : null;
+  const consultas = estado.consultas;
+  const consultaAtual = consultas && estado.consultaAtual !== null ? consultas[estado.consultaAtual] : null;
+  const eta = !rodando
+    ? null
+    : consultas
+      ? estimativaAmostra(consultas, agora)
+      : estado.fase === "baixando"
+        ? estimativa(cargas, agora)
+        : null;
   const sucesso = estado.status === "pronto" && estado.arquivos > 0;
 
   const valorAnel =
-    estado.status === "rodando"
+    estado.status === "rodando" && consultas
+      ? progressoAmostra(estado)
+      : estado.status === "rodando"
       ? estado.fase === "baixando" && total > 0
         ? concluidas / total
         : null
@@ -681,9 +879,16 @@ function VisaoExecucao(props: Props) {
               <h2 className="truncate text-lg font-semibold tracking-tight text-zinc-900" title={params.carteiraNome}>
                 {abreviarFundo(params.carteiraNome)}
               </h2>
-              <p className="flex items-center gap-1.5 text-sm text-zinc-500">
-                <CalendarDays className="size-3.5" aria-hidden />
-                Aquisição em {periodoTexto(params.dataInicial, params.dataFim)}
+              <p className="flex min-w-0 items-center gap-1.5 text-sm text-zinc-500">
+                <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+                {consultas ? (
+                  <span className="truncate" title={params.amostra}>
+                    Amostra · {plural(consultas.length, "data", "datas")} de aquisição
+                    {params.amostra && <span className="text-zinc-400"> · {params.amostra}</span>}
+                  </span>
+                ) : (
+                  <>Aquisição em {periodoTexto(params.dataInicial, params.dataFim)}</>
+                )}
               </p>
             </div>
             <AnimatePresence>
@@ -711,8 +916,25 @@ function VisaoExecucao(props: Props) {
               </AnelProgresso>
               {sucesso && <Confete />}
             </div>
-            <Etapas estado={estado} />
+            <div className="min-w-0 flex-1">
+              <AnimatePresence mode="popLayout" initial={false}>
+                {rodando && consultaAtual && (
+                  <motion.p
+                    key={consultaAtual.data}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    className="mb-2.5 text-xs font-semibold text-emerald-700"
+                  >
+                    Data {estado.consultaAtual! + 1} de {consultas!.length} · {br(consultaAtual.data)}
+                  </motion.p>
+                )}
+              </AnimatePresence>
+              <Etapas estado={estado} />
+            </div>
           </div>
+
+          {consultas && <DatasDaBusca consultas={consultas} />}
 
           <dl className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Ladrilho icone={<Layers className="size-3.5" aria-hidden />} rotulo="Cargas">
@@ -773,7 +995,7 @@ export function PainelExecucao(props: Props) {
           exit={{ opacity: 0, y: -12, scale: 0.98 }}
           transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
         >
-          <EstadoInicial fundo={previa.fundo} dataInicial={previa.dataInicial} dataFim={previa.dataFim} ehMac={ehMac} />
+          <EstadoInicial fundo={previa.fundo} dataInicial={previa.dataInicial} dataFim={previa.dataFim} datas={previa.datas} ehMac={ehMac} />
         </motion.div>
       ) : (
         <motion.div

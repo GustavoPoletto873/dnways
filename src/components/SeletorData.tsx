@@ -16,7 +16,7 @@ import {
   somarDias,
 } from "@/lib/formatos";
 
-export type ModoData = "dia" | "periodo";
+export type ModoData = "dia" | "periodo" | "amostra";
 
 type Props = {
   hoje: string;
@@ -26,7 +26,15 @@ type Props = {
   dataFim: string;
   onChange: (ini: string, fim: string) => void;
   desabilitado?: boolean;
+  /** Conteúdo do modo "Amostra" (a planilha com as datas de aquisição). */
+  amostra?: React.ReactNode;
 };
+
+const MODOS: { modo: ModoData; rotulo: string }[] = [
+  { modo: "dia", rotulo: "Dia" },
+  { modo: "periodo", rotulo: "Período" },
+  { modo: "amostra", rotulo: "Amostra" },
+];
 
 const SEMANA = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 
@@ -192,7 +200,7 @@ function ReguaPeriodo({ ini, fim }: { ini: string; fim: string }) {
 
 /* ---------- componente ---------- */
 
-export function SeletorData({ hoje, modo, onModo, dataInicial, dataFim, onChange, desabilitado }: Props) {
+export function SeletorData({ hoje, modo, onModo, dataInicial, dataFim, onChange, desabilitado, amostra }: Props) {
   const id = useId();
 
   if (!hoje || !dataInicial) {
@@ -217,16 +225,16 @@ export function SeletorData({ hoje, modo, onModo, dataInicial, dataFim, onChange
     { rotulo: "Mês passado", ini: inicioDoMes(mesPassado), fim: fimDoMes(mesPassado) },
   ];
 
-  const atalhos = modo === "dia" ? atalhosDia : atalhosPeriodo;
+  const atalhos = modo === "dia" ? atalhosDia : modo === "periodo" ? atalhosPeriodo : [];
   const semana = modo === "dia" && fimDeSemana(dataInicial);
   const nDias = diasEntre(dataInicial, dataFim).length;
 
   return (
     <fieldset disabled={desabilitado} className="min-w-0">
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <legend className="text-sm font-medium text-zinc-800">Data de aquisição</legend>
         <div role="radiogroup" aria-label="Tipo de data" className="flex rounded-lg bg-zinc-100 p-0.5 text-xs">
-          {(["dia", "periodo"] as const).map((m) => (
+          {MODOS.map(({ modo: m, rotulo }) => (
             <button
               key={m}
               type="button"
@@ -236,7 +244,7 @@ export function SeletorData({ hoje, modo, onModo, dataInicial, dataFim, onChange
                 onModo(m);
                 if (m === "dia") onChange(dataInicial, dataInicial);
               }}
-              className="relative rounded-md px-3 py-1 font-medium"
+              className="relative rounded-md px-2.5 py-1 font-medium"
             >
               {modo === m && (
                 <motion.span
@@ -247,7 +255,7 @@ export function SeletorData({ hoje, modo, onModo, dataInicial, dataFim, onChange
                 />
               )}
               <span className={`relative transition-colors ${modo === m ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-800"}`}>
-                {m === "dia" ? "Um dia" : "Período"}
+                {rotulo}
               </span>
             </button>
           ))}
@@ -262,7 +270,9 @@ export function SeletorData({ hoje, modo, onModo, dataInicial, dataFim, onChange
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.16 }}
         >
-          {modo === "dia" ? (
+          {modo === "amostra" ? (
+            amostra
+          ) : modo === "dia" ? (
             <div className="space-y-2">
               <FaixaSemana hoje={hoje} data={dataInicial} onEscolher={(d) => onChange(d, d)} desabilitado={desabilitado} />
               <input
@@ -304,7 +314,7 @@ export function SeletorData({ hoje, modo, onModo, dataInicial, dataFim, onChange
         </motion.div>
       </AnimatePresence>
 
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
+      <div className={atalhos.length ? "mt-2.5 flex flex-wrap gap-1.5" : "hidden"}>
         {atalhos.map((a) => {
           const ativo = a.ini === dataInicial && a.fim === dataFim;
           return (

@@ -5,7 +5,7 @@ import { Bell, Bot, FileArchive, FileSpreadsheet, FileText, Folder, Keyboard, La
 import { abreviarFundo, periodoTexto } from "@/lib/formatos";
 import { AvatarFundo } from "@/components/ui/AvatarFundo";
 
-type Props = { fundo: string | null; dataInicial: string; dataFim: string; ehMac: boolean };
+type Props = { fundo: string | null; dataInicial: string; dataFim: string; datas?: string[]; ehMac: boolean };
 
 function No({
   icone,
@@ -61,11 +61,44 @@ const linha = {
   visivel: { opacity: 1, x: 0 },
 };
 
-export function EstadoInicial({ fundo, dataInicial, dataFim, ehMac }: Props) {
+export function EstadoInicial({ fundo, dataInicial, dataFim, datas, ehMac }: Props) {
   const curto = fundo ? abreviarFundo(fundo) : null;
-  const periodo = dataInicial && dataFim ? periodoTexto(dataInicial, dataFim) : "";
-  const periodoArquivo = dataInicial === dataFim ? dataInicial : `${dataInicial} a ${dataFim}`;
+  const amostra = datas !== undefined;
+  const nDatas = datas?.length ?? 0;
+  const periodo = amostra
+    ? nDatas
+      ? `${nDatas} data${nDatas === 1 ? "" : "s"} da amostra`
+      : "e a planilha da amostra"
+    : dataInicial && dataFim
+      ? periodoTexto(dataInicial, dataFim)
+      : "";
+  const periodoArquivo = amostra
+    ? `amostra ${nDatas || "N"} data${nDatas === 1 ? "" : "s"}`
+    : dataInicial === dataFim
+      ? dataInicial
+      : `${dataInicial} a ${dataFim}`;
   const nomeZip = `Anexos - ${curto ?? "Fundo"} - ${periodoArquivo || "data"}.zip`;
+  const exemplo = datas?.[0] ?? dataInicial ?? "2026-12-15";
+
+  const pasta = <Folder className="size-3.5 shrink-0 text-zinc-400" aria-hidden />;
+  const pdf = <FileText className="size-3.5 shrink-0 text-rose-500" aria-hidden />;
+  const planilha = <FileSpreadsheet className="size-3.5 shrink-0 text-emerald-600" aria-hidden />;
+  const recuo = ["", "pl-5", "pl-10", "pl-15"];
+  const linhasZip: { nivel: number; icone: React.ReactNode; texto: string; apagado?: boolean }[] = amostra
+    ? [
+        { nivel: 1, icone: pasta, texto: `Aquisição ${exemplo}/` },
+        { nivel: 2, icone: pasta, texto: `${exemplo} - Carga 2422 - CB151202.REM/` },
+        { nivel: 3, icone: pdf, texto: "Contrato de cessão.pdf" },
+        { nivel: 3, icone: planilha, texto: "Borderô.xlsx" },
+        { nivel: 1, icone: pasta, texto: "… uma pasta para cada data da amostra", apagado: true },
+        { nivel: 1, icone: planilha, texto: "Resumo da busca.csv (o que veio de cada data)" },
+      ]
+    : [
+        { nivel: 1, icone: pasta, texto: `${exemplo} - Carga 2422 - CB151202.REM/` },
+        { nivel: 2, icone: pdf, texto: "Contrato de cessão.pdf" },
+        { nivel: 2, icone: planilha, texto: "Borderô.xlsx" },
+        { nivel: 1, icone: pasta, texto: "… uma pasta para cada carga com anexos", apagado: true },
+      ];
 
   return (
     <div className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/70 shadow-sm shadow-zinc-900/[0.03] backdrop-blur-xl">
@@ -125,14 +158,14 @@ export function EstadoInicial({ fundo, dataInicial, dataFim, ehMac }: Props) {
             destaque
             icone={<Bot className="size-6 text-emerald-600" aria-hidden />}
             titulo="Robô no dnways"
-            texto={<>Cargas › ⋮ › Anexos</>}
+            texto={amostra ? "uma busca por data" : <>Cargas › ⋮ › Anexos</>}
           />
           <Conector atraso="1.3s" />
           <No
             atraso="-3.2s"
             icone={<FileArchive className="size-6 text-amber-500" aria-hidden />}
             titulo="Um .zip organizado"
-            texto="uma pasta por carga"
+            texto={amostra ? "uma pasta por data" : "uma pasta por carga"}
           />
         </div>
       </div>
@@ -141,6 +174,7 @@ export function EstadoInicial({ fundo, dataInicial, dataFim, ehMac }: Props) {
       <div className="border-t border-zinc-200/70 bg-zinc-50/70 px-6 py-5 sm:px-8">
         <p className="text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">Prévia do que vem no .zip</p>
         <motion.ul
+          key={amostra ? "amostra" : "datas"}
           initial="oculto"
           animate="visivel"
           transition={{ staggerChildren: 0.07, delayChildren: 0.2 }}
@@ -161,22 +195,16 @@ export function EstadoInicial({ fundo, dataInicial, dataFim, ehMac }: Props) {
               </motion.span>
             </AnimatePresence>
           </motion.li>
-          <motion.li variants={linha} className="flex items-center gap-2 pl-5">
-            <Folder className="size-3.5 shrink-0 text-zinc-400" aria-hidden />
-            <span className="truncate">{dataInicial || "2026-12-15"} - Carga 2422 - CB151202.REM/</span>
-          </motion.li>
-          <motion.li variants={linha} className="flex items-center gap-2 pl-10">
-            <FileText className="size-3.5 shrink-0 text-rose-500" aria-hidden />
-            <span className="truncate">Contrato de cessão.pdf</span>
-          </motion.li>
-          <motion.li variants={linha} className="flex items-center gap-2 pl-10">
-            <FileSpreadsheet className="size-3.5 shrink-0 text-emerald-600" aria-hidden />
-            <span className="truncate">Borderô.xlsx</span>
-          </motion.li>
-          <motion.li variants={linha} className="flex items-center gap-2 pl-5 text-zinc-400">
-            <Folder className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">… uma pasta para cada carga com anexos</span>
-          </motion.li>
+          {linhasZip.map((l) => (
+            <motion.li
+              key={l.texto}
+              variants={linha}
+              className={`flex items-center gap-2 ${recuo[l.nivel]} ${l.apagado ? "text-zinc-400" : ""}`}
+            >
+              {l.icone}
+              <span className="truncate">{l.texto}</span>
+            </motion.li>
+          ))}
         </motion.ul>
 
         <div className="mt-5 grid gap-2 sm:grid-cols-3">

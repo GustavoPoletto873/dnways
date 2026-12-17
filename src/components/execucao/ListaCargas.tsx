@@ -4,7 +4,7 @@ import { memo, useId, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Ban, Check, ChevronRight, CircleDashed, Clock, Download, Inbox, LoaderCircle, Paperclip, X } from "lucide-react";
 import type { CargaEstado, StatusCargaTela } from "@/hooks/useExecucao";
-import { tamanho } from "@/lib/formatos";
+import { br, tamanho } from "@/lib/formatos";
 import { IconeArquivo } from "./IconeArquivo";
 
 const STATUS: Record<StatusCargaTela, { rotulo: (c: CargaEstado) => string; badge: string; icone: React.ReactNode }> = {
@@ -61,6 +61,7 @@ const CargaItem = memo(function CargaItem({ carga, abrirPadrao, ordem }: { carga
   const baixando = carga.status === "baixando";
   const meta = [
     `#${carga.idHeader}`,
+    carga.data && `aquisição ${br(carga.data)}`,
     carga.layout,
     carga.dataGravacao && `gravada ${carga.dataGravacao}`,
     carga.nominal && `R$ ${carga.nominal}`,

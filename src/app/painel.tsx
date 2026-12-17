@@ -1,17 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { ArrowRight, Bell, Check, Download, LoaderCircle, Sparkles } from "lucide-react";
 import { FundoCombobox, type Carteira } from "@/components/FundoCombobox";
 import { SeletorData, type ModoData } from "@/components/SeletorData";
 import { PainelExecucao } from "@/components/PainelExecucao";
-import { Historico, type ItemHistorico } from "@/components/Historico";
+import { Historico, quandoTexto, type ItemHistorico } from "@/components/Historico";
+import { CampoAmostra, type AmostraCarregada } from "@/components/CampoAmostra";
 import { Cabecalho } from "@/components/Cabecalho";
 import { Interruptor } from "@/components/ui/Interruptor";
 import { ProvedorAvisos, useAvisos } from "@/components/ui/Avisos";
 import { useArmazenado } from "@/hooks/useArmazenado";
-import { useExecucao, type ParametrosExecucao } from "@/hooks/useExecucao";
+import { progressoAmostra, useExecucao, type ParametrosExecucao } from "@/hooks/useExecucao";
+import { carteiraDaAmostra } from "@/lib/amostra";
 import { abreviarFundo, baixarBlob, hojeISO, nomeDiaSemana, periodoTexto, tamanho } from "@/lib/formatos";
 import { indoParaLogin, irParaLogin } from "@/lib/sessao-cliente";
 
@@ -197,13 +199,25 @@ function PainelInterno() {
   const [autoBaixou, setAutoBaixou] = useState(false);
   const [avisoNotificacao, setAvisoNotificacao] = useState<string | null>(null);
   const [ehMac, setEhMac] = useState(false);
+  // A planilha não é guardada: ao recarregar a página, carrega de novo.
+  const [amostra, setAmostra] = useState<AmostraCarregada | null>(null);
 
   const fundoRef = useRef<HTMLInputElement>(null);
   const resultadoRef = useRef<HTMLDivElement>(null);
 
-  const carteiras = cache?.lista ?? (atualizando || !erroCarteiras ? null : []);
+  const carteiras = useMemo(
+    () => cache?.lista ?? (atualizando || !erroCarteiras ? null : []),
+    [cache, atualizando, erroCarteiras],
+  );
   const carteira = carteiras?.find((c) => c.id === carteiraId) ?? null;
   const rodando = estado.status === "rodando" || estado.status === "zipando";
+  const modoAmostra = modo === "amostra";
+  const datasAmostra = useMemo(() => [...(amostra?.selecionadas ?? [])].sort(), [amostra]);
+  const fundoAmostra = amostra?.fundo;
+  const sugerida = useMemo(
+    () => (fundoAmostra && carteiras?.length ? carteiraDaAmostra(fundoAmostra, carteiras) : null),
+    [fundoAmostra, carteiras],
+  );
 
   /* ---------- lista de fundos: mostra o cache na hora, atualiza em segundo plano ---------- */
   const atualizarCarteiras = useCallback(
@@ -263,11 +277,13 @@ function PainelInterno() {
   useEffect(() => {
     const total = estado.cargas?.length ?? 0;
     const feitas = estado.cargas?.filter((c) => !["pendente", "baixando"].includes(c.status)).length ?? 0;
-    if (rodando) document.title = total ? `(${feitas}/${total}) Baixando · ${TITULO}` : `Consultando... · ${TITULO}`;
+    const n = estado.consultas?.length ?? 0;
+    if (rodando && n) document.title = `(${(estado.consultaAtual ?? n - 1) + 1}/${n} datas) Baixando · ${TITULO}`;
+    else if (rodando) document.title = total ? `(${feitas}/${total}) Baixando · ${TITULO}` : `Consultando... · ${TITULO}`;
     else if (estado.status === "pronto" && document.hidden) document.title = `✓ Pronto · ${TITULO}`;
     else if (estado.status === "erro" && document.hidden) document.title = `⚠ Erro · ${TITULO}`;
     else document.title = TITULO;
-  }, [estado.cargas, estado.status, rodando]);
+  }, [estado.cargas, estado.status, estado.consultas, estado.consultaAtual, rodando]);
 
   useEffect(() => {
     const voltar = () => {
@@ -278,17 +294,32 @@ function PainelInterno() {
   }, [rodando]);
 
   /* ---------- executar ---------- */
-  const datasOk = !!dataInicial && !!dataFim && dataFim >= dataInicial;
+  const datasOk = modoAmostra ? datasAmostra.length > 0 : !!dataInicial && !!dataFim && dataFim >= dataInicial;
   const podeRodar = !!carteira && datasOk && !rodando;
-  const motivo = !carteira ? "Escolha um fundo para começar" : !dataInicial ? "Escolha a data" : dataFim < dataInicial ? "A data final é anterior à inicial" : null;
+  const motivo = !carteira
+    ? "Escolha um fundo para começar"
+    : modoAmostra
+      ? !amostra
+        ? "Carregue a planilha da amostra"
+        : datasAmostra.length === 0
+          ? "Marque pelo menos uma data"
+          : null
+      : !dataInicial
+        ? "Escolha a data"
+        : dataFim < dataInicial
+          ? "A data final é anterior à inicial"
+          : null;
 
   const executar = useCallback(
     async (override?: Partial<ParametrosExecucao>) => {
+      // Sem override vale o formulário; com override (histórico, repetir, sugestão) vale o que veio nele.
+      const datas = override ? override.datas : modoAmostra ? datasAmostra : undefined;
       const params: ParametrosExecucao = {
         carteiraId: override?.carteiraId ?? carteiraId,
         carteiraNome: override?.carteiraNome ?? carteira?.nome ?? "",
-        dataInicial: override?.dataInicial ?? dataInicial,
-        dataFim: override?.dataFim ?? dataFim,
+        dataInicial: datas?.length ? datas[0] : (override?.dataInicial ?? dataInicial),
+        dataFim: datas?.length ? datas[datas.length - 1] : (override?.dataFim ?? dataFim),
+        ...(datas?.length ? { datas, amostra: override?.amostra ?? amostra?.arquivo } : {}),
       };
       if (!params.carteiraId || !params.dataInicial || !params.dataFim || rodando) return;
 
@@ -331,7 +362,7 @@ function PainelInterno() {
               : r.arquivos
                 ? `${r.arquivos} arquivo(s), ${tamanho(r.bytes)}${prefs.autoBaixar ? " · .zip baixado" : ""}`
                 : "Nenhum anexo encontrado.";
-        const n = new Notification(`${abreviarFundo(params.carteiraNome)} · ${periodoTexto(params.dataInicial, params.dataFim)}`, {
+        const n = new Notification(`${abreviarFundo(params.carteiraNome)} · ${quandoTexto(params)}`, {
           body: corpo,
           tag: "dnways-anexos",
         });
@@ -341,7 +372,7 @@ function PainelInterno() {
         };
       }
     },
-    [carteiraId, carteira, dataInicial, dataFim, rodando, iniciar, prefs, setHistorico, setRecentes, avisar],
+    [carteiraId, carteira, dataInicial, dataFim, modoAmostra, datasAmostra, amostra, rodando, iniciar, prefs, setHistorico, setRecentes, avisar],
   );
 
   /* ---------- Ctrl/⌘ + Enter executa de qualquer lugar ---------- */
@@ -375,13 +406,38 @@ function PainelInterno() {
 
   function usarHistorico(i: ItemHistorico) {
     setCarteiraId(i.carteiraId);
+    if (i.datas?.length) {
+      // Do histórico vêm só as datas (a planilha não fica guardada).
+      setModo("amostra");
+      setAmostra({ arquivo: i.amostra ?? "Amostra", datas: i.datas.map((data) => ({ data })), selecionadas: i.datas });
+      return;
+    }
     mudarDatas(i.dataInicial, i.dataFim);
     setModo(i.dataInicial === i.dataFim ? "dia" : "periodo");
   }
 
   function repetirHistorico(i: ItemHistorico) {
     usarHistorico(i);
-    void executar({ carteiraId: i.carteiraId, carteiraNome: i.carteiraNome, dataInicial: i.dataInicial, dataFim: i.dataFim });
+    void executar({
+      carteiraId: i.carteiraId,
+      carteiraNome: i.carteiraNome,
+      dataInicial: i.dataInicial,
+      dataFim: i.dataFim,
+      datas: i.datas,
+      amostra: i.amostra,
+    });
+  }
+
+  /** Planilha nova: se o NOME_FUNDO bate com uma carteira do dnways, já escolhe o fundo. */
+  function carregarAmostra(a: AmostraCarregada | null) {
+    const nova = !!a && a.arquivo !== amostra?.arquivo;
+    setAmostra(a);
+    if (!nova || !a.fundo || !carteiras?.length) return;
+    const c = carteiraDaAmostra(a.fundo, carteiras);
+    if (c && c.id !== carteiraId) {
+      setCarteiraId(c.id);
+      avisar(`Fundo escolhido pela amostra: ${abreviarFundo(c.nome)}`, "info");
+    }
   }
 
   function alternarFavorito(id: string) {
@@ -406,17 +462,27 @@ function PainelInterno() {
   /* ---------- números para o botão e os passos ---------- */
   const total = estado.cargas?.length ?? 0;
   const feitas = estado.cargas?.filter((c) => !["pendente", "baixando"].includes(c.status)).length ?? 0;
-  const pct = estado.status === "zipando" ? 100 : total ? (feitas / total) * 100 : null;
+  const nDatas = estado.consultas?.length ?? 0;
+  const pct =
+    estado.status === "zipando" ? 100 : nDatas ? progressoAmostra(estado) * 100 : total ? (feitas / total) * 100 : null;
   const rotuloRodando =
-    estado.status === "zipando" ? "Montando o .zip…" : total ? `Baixando ${feitas} de ${total}…` : "Consultando o dnways…";
+    estado.status === "zipando"
+      ? "Montando o .zip…"
+      : nDatas
+        ? `Data ${(estado.consultaAtual ?? 0) + 1} de ${nDatas}…`
+        : total
+          ? `Baixando ${feitas} de ${total}…`
+          : "Consultando o dnways…";
   const passoAtual = !carteira ? 1 : !datasOk ? 2 : 3;
 
   const resumo = rodando
     ? "Pode trocar de aba: o progresso aparece no título."
     : motivo ??
-      (dataInicial === dataFim
-        ? `Aquisição em ${nomeDiaSemana(dataInicial).split("-")[0]}, ${periodoTexto(dataInicial, dataFim)}`
-        : `Aquisição de ${periodoTexto(dataInicial, dataFim)}`);
+      (modoAmostra
+        ? `Busca ${datasAmostra.length === 1 ? "na data" : `nas ${datasAmostra.length} datas`} da amostra`
+        : dataInicial === dataFim
+          ? `Aquisição em ${nomeDiaSemana(dataInicial).split("-")[0]}, ${periodoTexto(dataInicial, dataFim)}`
+          : `Aquisição de ${periodoTexto(dataInicial, dataFim)}`);
 
   return (
     <>
@@ -470,6 +536,15 @@ function PainelInterno() {
                   dataFim={dataFim}
                   onChange={mudarDatas}
                   desabilitado={rodando}
+                  amostra={
+                    <CampoAmostra
+                      amostra={amostra}
+                      onAmostra={carregarAmostra}
+                      sugerida={sugerida ? { nome: sugerida.nome, escolhida: sugerida.id === carteiraId } : null}
+                      onUsarSugerida={() => sugerida && setCarteiraId(sugerida.id)}
+                      desabilitado={rodando}
+                    />
+                  }
                 />
               </Passo>
 
@@ -549,12 +624,13 @@ function PainelInterno() {
               estado={estado}
               agora={agora}
               autoBaixou={autoBaixou}
-              previa={{ fundo: carteira?.nome ?? null, dataInicial, dataFim }}
+              previa={{ fundo: carteira?.nome ?? null, dataInicial, dataFim, datas: modoAmostra ? datasAmostra : undefined }}
               ehMac={ehMac}
               onCancelar={cancelar}
               onBaixarZip={() => estado.zip && baixarBlob(estado.zip.blob, estado.zip.nome)}
               onNova={novaConsulta}
               onRepetir={() => estado.params && void executar(estado.params)}
+              onRepetirDatas={(datas) => estado.params && void executar({ ...estado.params, datas })}
               onSugestao={sugestao}
             />
           </motion.div>

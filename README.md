@@ -16,7 +16,8 @@ Cargas sem a opção "Anexos" no menu (por exemplo, arquivos de Baixa) são pula
 ## A tela
 
 - **Fundo:** busca pelo nome, sem precisar de acento ("accredito" acha "ACCRÉDITO"). Dá para marcar ★ nos favoritos, e os usados recentemente aparecem no topo. A lista fica salva no navegador e atualiza sozinha em segundo plano.
-- **Data de aquisição:** "Um dia" (vai em Data inicial e Data fim) ou "Período", com atalhos (Hoje, Ontem, Dia útil anterior, Últimos 7 dias, Este mês, Mês passado). Avisa quando a data cai num fim de semana.
+- **Data de aquisição:** "Dia" (vai em Data inicial e Data fim) ou "Período", com atalhos (Hoje, Ontem, Dia útil anterior, Últimos 7 dias, Este mês, Mês passado). Avisa quando a data cai num fim de semana.
+- **Amostra:** arraste a planilha da amostra (.xlsx). O app lê as datas distintas da coluna `DATA_AQUISICAO` (aceita data do Excel ou texto `dd/mm/aaaa`) e faz uma consulta para cada data, em sequência, juntando tudo num `.zip` só, com uma pasta por data (`Aquisição aaaa-mm-dd/`) e o `Resumo da busca.csv` (cargas e arquivos de cada data). Dá para tirar datas da busca com um clique. Se a coluna `NOME_FUNDO` bate com um fundo da lista do dnways, ele é escolhido sozinho; se não bate com o fundo escolhido, a tela avisa. A planilha é lida no navegador: só as datas vão para o servidor. Se uma data falhar, as outras seguem, e no fim há um botão para rodar de novo só as que falharam.
 - **Execução ao vivo:** etapas (Entrar › Abrir Cargas › Consultar › Baixar anexos › Montar .zip), contadores, tempo restante estimado e cada carga com seu status (na fila, baixando, N anexos, sem anexos, sem opção Anexos, falhou). Os arquivos aparecem conforme chegam e cada um pode ser baixado separado.
 - **Final:** baixa o `.zip` sozinho (opcional), avisa por notificação se você estiver em outra aba (opcional) e mostra o progresso no título da aba. Sem resultado, sugere o dia útil anterior ou o mês inteiro.
 - **Consultas recentes:** um clique preenche o formulário, ↻ roda de novo.
@@ -66,6 +67,7 @@ O robô para sozinho cerca de 45 s antes do limite e avisa quantas cargas faltar
 - `POST /api/baixar` transmite o progresso e os arquivos em NDJSON (pedaços em base64). Uma resposta comum da Vercel é limitada a 4,5 MB, mas uma resposta transmitida não tem esse limite.
 - `GET /api/carteiras` lê a lista de fundos do próprio dnways e guarda por 1 h.
 - O `.zip` é montado no navegador (JSZip).
+- Amostra: `src/lib/amostra.ts` lê o .xlsx com o próprio JSZip (sem biblioteca de Excel) e escolhe a carteira pelo nome do fundo. O hook chama `/api/baixar` uma vez por data, então cada data tem o seu tempo limite no servidor.
 - Login: `src/proxy.ts` manda para `/login` quem não tem sessão (as rotas da API respondem 401). A tela fica em `src/app/login/`; ao entrar, o servidor grava um cookie `HttpOnly` assinado com uma chave tirada da `DNWAYS_PASS` (`src/lib/sessao.ts`). "Continuar conectado" vale 30 dias; sem essa opção, a sessão acaba ao fechar o navegador (no máximo 12 h). "Sair" chama `POST /api/sair`.
 
 Diagnóstico: com `DEBUG_DNWAYS=/caminho/print.png`, quando a consulta volta vazia o robô salva uma captura de tela e mostra no log o que foi enviado.
