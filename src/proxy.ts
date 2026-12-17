@@ -1,39 +1,44 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { COOKIE_SESSAO, loginAtivo, tokenValido } from "@/lib/sessao";
 
 /**
- * Protege o app inteiro com usuário/senha (HTTP Basic).
+ * Exige login no app inteiro (tela /login + cookie de sessão assinado).
  * Defina APP_USER e APP_PASSWORD nas variáveis de ambiente da Vercel.
  * Na Vercel, sem APP_PASSWORD o app fica bloqueado: ele dispara downloads
  * com a conta do dnways e não pode ficar aberto para quem tiver o link.
  */
-export function proxy(request: NextRequest) {
-  const senha = process.env.APP_PASSWORD;
-  const usuario = process.env.APP_USER || "denver";
+const PUBLICAS = new Set(["/login", "/api/sair"]);
 
-  if (!senha) {
+export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+
+  if (!loginAtivo()) {
     if (process.env.VERCEL) {
       return new NextResponse("Configure APP_PASSWORD nas variáveis de ambiente do projeto.", { status: 503 });
     }
-    return NextResponse.next(); // desenvolvimento local
+    // Desenvolvimento local sem senha: app aberto, sem tela de login.
+    return pathname === "/login" ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
   }
 
-  const auth = request.headers.get("authorization") || "";
-  if (auth.startsWith("Basic ")) {
-    const [u, ...resto] = atob(auth.slice(6)).split(":");
-    if (iguais(u, usuario) && iguais(resto.join(":"), senha)) return NextResponse.next();
-  }
-  return new NextResponse("Acesso restrito.", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Anexos dnways", charset="UTF-8"' },
-  });
-}
+  const logado = tokenValido(request.cookies.get(COOKIE_SESSAO)?.value);
 
-function iguais(a: string, b: string) {
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  if (PUBLICAS.has(pathname)) {
+    // Quem já está logado e abre /login vai direto para o app.
+    if (logado && pathname === "/login" && request.method === "GET") {
+      return NextResponse.redirect(new URL("/", request.url));
+    }
+    return NextResponse.next();
   }
-  return diff === 0;
+
+  if (logado) return NextResponse.next();
+
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ erro: "Sua sessão expirou. Entre de novo para continuar." }, { status: 401 });
+  }
+
+  const login = new URL("/login", request.url);
+  if (pathname !== "/") login.searchParams.set("de", pathname + search);
+  return NextResponse.redirect(login);
 }
 
 export const config = {

@@ -31,7 +31,7 @@ cp .env.example .env.local   # preencha DNWAYS_USER e DNWAYS_PASS
 npm run dev
 ```
 
-Abra http://localhost:3000. Sem `APP_PASSWORD` no `.env.local`, o app abre sem pedir senha (só em ambiente local).
+Abra http://localhost:3000. Sem `APP_PASSWORD` no `.env.local`, o app abre direto, sem tela de login (só em ambiente local).
 
 Para ver o navegador trabalhando: `HEADLESS=false npm run dev`.
 
@@ -48,6 +48,8 @@ Para ver o navegador trabalhando: `HEADLESS=false npm run dev`.
 3. `vercel deploy` (preview) ou `vercel deploy --prod`.
 
 Na Vercel, sem `APP_PASSWORD` o app responde 503: ele usa a conta do dnways e não pode ficar aberto para quem tiver o link.
+
+Trocar a `APP_PASSWORD` (e fazer um novo deploy) desconecta todo mundo que estava logado.
 
 ### Configuração
 
@@ -66,6 +68,6 @@ O robô para sozinho cerca de 45 s antes do limite e avisa quantas cargas faltar
 - `POST /api/baixar` transmite o progresso e os arquivos em NDJSON (pedaços em base64). Uma resposta comum da Vercel é limitada a 4,5 MB, mas uma resposta transmitida não tem esse limite.
 - `GET /api/carteiras` lê a lista de fundos do próprio dnways e guarda por 1 h.
 - O `.zip` é montado no navegador (JSZip).
-- `src/proxy.ts` pede usuário e senha (HTTP Basic) em todas as rotas.
+- Login: `src/proxy.ts` manda para `/login` quem não tem sessão (as rotas da API respondem 401). A tela fica em `src/app/login/`; ao entrar, o servidor grava um cookie `HttpOnly` assinado com uma chave tirada da `APP_PASSWORD` (`src/lib/sessao.ts`). "Continuar conectado" vale 30 dias; sem essa opção, a sessão acaba ao fechar o navegador (no máximo 12 h). "Sair" chama `POST /api/sair`.
 
 Diagnóstico: com `DEBUG_DNWAYS=/caminho/print.png`, quando a consulta volta vazia o robô salva uma captura de tela e mostra no log o que foi enviado.

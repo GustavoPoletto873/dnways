@@ -9,6 +9,7 @@ import { Historico, type ItemHistorico } from "@/components/Historico";
 import { useArmazenado } from "@/hooks/useArmazenado";
 import { useExecucao, type ParametrosExecucao } from "@/hooks/useExecucao";
 import { abreviarFundo, baixarBlob, hojeISO, nomeDiaSemana, periodoTexto, tamanho } from "@/lib/formatos";
+import { indoParaLogin, irParaLogin } from "@/lib/sessao-cliente";
 
 type Preferencias = { autoBaixar: boolean; notificar: boolean };
 type CacheCarteiras = { quando: number; lista: Carteira[] } | null;
@@ -50,6 +51,7 @@ export function Painel() {
       setErroCarteiras(null);
       try {
         const r = await fetch(`/api/carteiras${forcar ? "?atualizar=1" : ""}`, { cache: "no-store" });
+        if (r.status === 401) return irParaLogin();
         const j = await r.json();
         if (!r.ok) throw new Error(j.erro || "Falha ao carregar os fundos.");
         setCache({ quando: Date.now(), lista: j.carteiras });
@@ -83,7 +85,9 @@ export function Painel() {
   /* ---------- não deixar fechar a aba no meio ---------- */
   useEffect(() => {
     if (!rodando) return;
-    const aviso = (e: BeforeUnloadEvent) => e.preventDefault();
+    const aviso = (e: BeforeUnloadEvent) => {
+      if (!indoParaLogin()) e.preventDefault();
+    };
     window.addEventListener("beforeunload", aviso);
     return () => window.removeEventListener("beforeunload", aviso);
   }, [rodando]);
@@ -127,6 +131,7 @@ export function Painel() {
       }
 
       const r = await iniciar(params);
+      if (indoParaLogin()) return; // sessão expirou: a página já está indo para o login
 
       setHistorico((h) =>
         [

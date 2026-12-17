@@ -3,6 +3,7 @@
 import { useCallback, useReducer, useRef } from "react";
 import type { CargaInfo, Fase, MensagemStream, StatusCarga } from "@/lib/protocolo";
 import { nomeArquivoSeguro } from "@/lib/formatos";
+import { irParaLogin } from "@/lib/sessao-cliente";
 
 export type ParametrosExecucao = {
   carteiraId: string;
@@ -211,6 +212,10 @@ export function useExecucao() {
         }),
         signal: controller.signal,
       });
+      if (r.status === 401) {
+        irParaLogin();
+        throw new Error("Sua sessão expirou. Abrindo a tela de login…");
+      }
       if (!r.ok || !r.body) {
         const j = await r.json().catch(() => ({}));
         throw new Error(j.erro || `O servidor respondeu ${r.status}.`);
