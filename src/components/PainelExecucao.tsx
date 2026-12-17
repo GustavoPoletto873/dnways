@@ -1,37 +1,53 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
-  Ban,
+  CalendarDays,
   Check,
-  ChevronRight,
   CircleAlert,
-  CircleCheck,
-  CircleDashed,
-  CircleX,
-  Clock,
   Download,
-  File,
   FileArchive,
-  FileImage,
-  FileSpreadsheet,
-  FileText,
-  Folder,
-  LoaderCircle,
+  Globe,
+  HardDrive,
+  Layers,
   Paperclip,
+  Pause,
   RotateCcw,
   Search,
+  SearchX,
+  Timer,
   TriangleAlert,
   X,
 } from "lucide-react";
-import type { CargaEstado, Execucao, StatusCargaTela } from "@/hooks/useExecucao";
+import type { CargaEstado, Execucao } from "@/hooks/useExecucao";
 import type { Fase } from "@/lib/protocolo";
-import { abreviarFundo, br, brCurto, diaUtilAnterior, duracao, extensao, fimDoMes, inicioDoMes, periodoTexto, tamanho } from "@/lib/formatos";
+import {
+  abreviarFundo,
+  br,
+  brCurto,
+  diaUtilAnterior,
+  duracao,
+  fimDoMes,
+  inicioDoMes,
+  periodoTexto,
+  tamanho,
+} from "@/lib/formatos";
+import { AnelProgresso, type TomAnel } from "@/components/ui/AnelProgresso";
+import { AvatarFundo } from "@/components/ui/AvatarFundo";
+import { Confete } from "@/components/ui/Confete";
+import { NumeroAnimado } from "@/components/ui/NumeroAnimado";
+import { EstadoInicial } from "@/components/execucao/EstadoInicial";
+import { IconeArquivo } from "@/components/execucao/IconeArquivo";
+import { ListaCargas } from "@/components/execucao/ListaCargas";
+import { LogTecnico } from "@/components/execucao/LogTecnico";
 
 type Props = {
   estado: Execucao;
   agora: number;
   autoBaixou: boolean;
+  previa: { fundo: string | null; dataInicial: string; dataFim: string };
+  ehMac: boolean;
   onCancelar: () => void;
   onBaixarZip: () => void;
   onNova: () => void;
@@ -39,6 +55,15 @@ type Props = {
   onSugestao: (ini: string, fim: string) => void;
 };
 
+const mola = { type: "spring", stiffness: 380, damping: 30 } as const;
+
+const botaoPrimario =
+  "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 text-sm font-semibold text-white shadow-lg shadow-emerald-600/25 transition hover:shadow-emerald-600/40 hover:brightness-110 focus-visible:ring-4 focus-visible:ring-emerald-500/30 focus-visible:outline-none";
+const botaoSecundario =
+  "inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-zinc-700 ring-1 ring-zinc-200 transition hover:bg-zinc-50 hover:ring-zinc-300 focus-visible:ring-4 focus-visible:ring-emerald-500/30 focus-visible:outline-none";
+
+/* ------------------------------------------------------------------ */
+/* Etapas                                                              */
 /* ------------------------------------------------------------------ */
 
 const ETAPAS: { fase: Fase | "zip"; rotulo: string }[] = [
@@ -49,6 +74,60 @@ const ETAPAS: { fase: Fase | "zip"; rotulo: string }[] = [
   { fase: "zip", rotulo: "Montar .zip" },
 ];
 
+type EstadoMarcador = "feito" | "ativo" | "erro" | "pendente";
+
+function Marcador({ estado, n }: { estado: EstadoMarcador; n: number }) {
+  return (
+    <span className="relative grid size-6 shrink-0 place-items-center">
+      <AnimatePresence mode="popLayout" initial={false}>
+        {estado === "feito" ? (
+          <motion.span
+            key="feito"
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            exit={{ scale: 0 }}
+            transition={{ type: "spring", stiffness: 600, damping: 18 }}
+            className="grid size-6 place-items-center rounded-full bg-emerald-500 text-white shadow-sm shadow-emerald-500/40"
+          >
+            <Check className="size-3.5" strokeWidth={3} aria-hidden />
+          </motion.span>
+        ) : estado === "ativo" ? (
+          <motion.span
+            key="ativo"
+            initial={{ scale: 0.5, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.5, opacity: 0 }}
+            className="relative grid size-6 place-items-center rounded-full bg-white ring-2 ring-emerald-500"
+          >
+            <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-emerald-400/40" />
+            <span className="size-2 rounded-full bg-emerald-500" />
+          </motion.span>
+        ) : estado === "erro" ? (
+          <motion.span
+            key="erro"
+            initial={{ scale: 0, rotate: -90 }}
+            animate={{ scale: 1, rotate: 0 }}
+            exit={{ scale: 0 }}
+            className="grid size-6 place-items-center rounded-full bg-rose-500 text-white"
+          >
+            <X className="size-3.5" strokeWidth={3} aria-hidden />
+          </motion.span>
+        ) : (
+          <motion.span
+            key="pendente"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="grid size-6 place-items-center rounded-full bg-white text-[11px] font-medium text-zinc-400 ring-1 ring-zinc-200"
+          >
+            {n}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </span>
+  );
+}
+
 function Etapas({ estado }: { estado: Execucao }) {
   const atual =
     estado.status === "zipando" || estado.status === "pronto"
@@ -56,41 +135,34 @@ function Etapas({ estado }: { estado: Execucao }) {
       : Math.max(0, ETAPAS.findIndex((e) => e.fase === estado.fase));
   const terminou = estado.status === "pronto";
   const falhou = estado.status === "erro" || estado.status === "cancelado";
-  const semZip = terminou && !estado.zip;
+  const lista = ETAPAS.filter((e) => !(e.fase === "zip" && terminou && !estado.zip));
 
   return (
-    <ol className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs" aria-label="Etapas">
-      {ETAPAS.map((e, i) => {
-        if (e.fase === "zip" && semZip) return null;
-        const feito = terminou ? true : i < atual;
-        const ativo = !terminou && !falhou && i === atual;
-        const erro = falhou && i === atual;
+    <ol className="min-w-0 flex-1 space-y-2.5" aria-label="Etapas">
+      {lista.map((e, i) => {
+        const idx = ETAPAS.indexOf(e);
+        const feito = terminou || idx < atual;
+        const ativo = !terminou && !falhou && idx === atual;
+        const erro = falhou && idx === atual;
+        const m: EstadoMarcador = erro ? "erro" : feito ? "feito" : ativo ? "ativo" : "pendente";
         return (
-          <li key={e.fase} className="flex shrink-0 items-center gap-1.5">
-            {i > 0 && <span className={`h-px w-4 sm:w-6 ${feito || ativo ? "bg-emerald-300" : "bg-zinc-200"}`} />}
+          <li key={e.fase} className="relative flex items-center gap-3" aria-current={ativo ? "step" : undefined}>
+            {i < lista.length - 1 && (
+              <span aria-hidden className="absolute top-6 left-[11px] h-2.5 w-0.5 overflow-hidden rounded-full bg-zinc-200">
+                <motion.span
+                  className="block size-full origin-top bg-emerald-500"
+                  initial={false}
+                  animate={{ scaleY: feito ? 1 : 0 }}
+                  transition={{ duration: 0.35, ease: "easeOut" }}
+                />
+              </span>
+            )}
+            <Marcador estado={m} n={i + 1} />
             <span
-              aria-current={ativo ? "step" : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${
-                erro
-                  ? "bg-red-50 text-red-700"
-                  : ativo
-                    ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
-                    : feito
-                      ? "text-emerald-700"
-                      : "text-zinc-400"
+              className={`truncate text-sm transition-colors duration-300 ${
+                ativo ? "font-semibold text-zinc-900" : erro ? "font-medium text-rose-700" : feito ? "text-zinc-600" : "text-zinc-400"
               }`}
             >
-              {erro ? (
-                <X className="size-3.5" aria-hidden />
-              ) : ativo ? (
-                <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-              ) : feito ? (
-                <Check className="size-3.5" aria-hidden />
-              ) : (
-                <span className="grid size-3.5 place-items-center rounded-full border border-current text-[9px]">
-                  {i + 1}
-                </span>
-              )}
               {e.rotulo}
             </span>
           </li>
@@ -101,226 +173,243 @@ function Etapas({ estado }: { estado: Execucao }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Centro do anel                                                      */
+/* ------------------------------------------------------------------ */
 
-function IconeArquivo({ nome }: { nome: string }) {
-  const ext = extensao(nome);
-  const cls = "size-4 shrink-0";
-  if (ext === "pdf") return <FileText className={`${cls} text-red-500`} aria-hidden />;
-  if (["xlsx", "xls", "csv", "xlsm"].includes(ext)) return <FileSpreadsheet className={`${cls} text-emerald-600`} aria-hidden />;
-  if (["zip", "rar", "7z"].includes(ext)) return <FileArchive className={`${cls} text-amber-600`} aria-hidden />;
-  if (["png", "jpg", "jpeg", "gif", "webp"].includes(ext)) return <FileImage className={`${cls} text-sky-600`} aria-hidden />;
-  if (["rem", "ret", "txt"].includes(ext)) return <FileText className={`${cls} text-zinc-500`} aria-hidden />;
-  return <File className={`${cls} text-zinc-400`} aria-hidden />;
+function ChecagemDesenhada({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <motion.path
+        d="M5 12.5l4.5 4.5L19 7.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: 0.5, delay: 0.25, ease: "easeOut" }}
+      />
+    </svg>
+  );
 }
 
-const STATUS: Record<StatusCargaTela, { rotulo: (c: CargaEstado) => string; badge: string; icone: React.ReactNode }> = {
-  pendente: {
-    rotulo: () => "Na fila",
-    badge: "bg-zinc-100 text-zinc-500",
-    icone: <CircleDashed className="size-5 text-zinc-300" aria-hidden />,
-  },
-  baixando: {
-    rotulo: (c) => (c.arquivos.length ? `Baixando · ${c.arquivos.length}` : "Abrindo anexos"),
-    badge: "bg-emerald-50 text-emerald-700",
-    icone: <LoaderCircle className="size-5 animate-spin text-emerald-600" aria-hidden />,
-  },
-  ok: {
-    rotulo: (c) => `${c.anexos} anexo${c.anexos === 1 ? "" : "s"}`,
-    badge: "bg-emerald-50 text-emerald-700",
-    icone: <CircleCheck className="size-5 text-emerald-600" aria-hidden />,
-  },
-  vazia: {
-    rotulo: () => "Sem anexos",
-    badge: "bg-zinc-100 text-zinc-500",
-    icone: <Paperclip className="size-5 text-zinc-300" aria-hidden />,
-  },
-  "sem-opcao": {
-    rotulo: () => "Sem opção Anexos",
-    badge: "bg-zinc-100 text-zinc-500",
-    icone: <Ban className="size-5 text-zinc-300" aria-hidden />,
-  },
-  falhou: {
-    rotulo: () => "Falhou",
-    badge: "bg-red-50 text-red-700",
-    icone: <CircleX className="size-5 text-red-500" aria-hidden />,
-  },
-  "nao-processada": {
-    rotulo: () => "Não processada",
-    badge: "bg-amber-50 text-amber-700",
-    icone: <Clock className="size-5 text-amber-500" aria-hidden />,
-  },
-};
+function CentroAnel({ estado, concluidas, total }: { estado: Execucao; concluidas: number; total: number }) {
+  const { status, fase } = estado;
+  let chave = "";
+  let conteudo: React.ReactNode = null;
 
-function CargaItem({ carga, abrirPadrao }: { carga: CargaEstado; abrirPadrao: boolean }) {
-  const [abertoManual, setAbertoManual] = useState<boolean | null>(null);
-  const aberto = abertoManual ?? (carga.status === "baixando" || abrirPadrao);
-  const st = STATUS[carga.status];
-  const temArquivos = carga.arquivos.length > 0;
-  const meta = [
-    `#${carga.idHeader}`,
-    carga.layout,
-    carga.dataGravacao && `gravada ${carga.dataGravacao}`,
-    carga.nominal && `R$ ${carga.nominal}`,
-  ].filter(Boolean);
+  if (status === "rodando" && fase === "baixando" && total > 0) {
+    chave = "contagem";
+    conteudo = (
+      <>
+        <span className="text-3xl leading-none font-semibold tracking-tight text-zinc-900">
+          <NumeroAnimado valor={concluidas} />
+          <span className="text-lg font-medium text-zinc-400">/{total}</span>
+        </span>
+        <span className="mt-1 text-[11px] font-medium tracking-wider text-zinc-400 uppercase">cargas</span>
+      </>
+    );
+  } else if (status === "rodando") {
+    chave = `fase-${fase}`;
+    const Icone = fase === "consultando" ? Search : Globe;
+    conteudo = (
+      <>
+        <motion.span animate={{ scale: [1, 1.12, 1] }} transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}>
+          <Icone className="size-8 text-emerald-600" aria-hidden />
+        </motion.span>
+        <span className="mt-1.5 text-[11px] font-medium tracking-wider text-zinc-400 uppercase">
+          {fase === "consultando" ? "consultando" : fase === "abrindo" ? "abrindo" : "entrando"}
+        </span>
+      </>
+    );
+  } else if (status === "zipando") {
+    chave = "zip";
+    conteudo = (
+      <>
+        <motion.span animate={{ y: [0, -4, 0], rotate: [0, -6, 6, 0] }} transition={{ duration: 1, repeat: Infinity }}>
+          <FileArchive className="size-8 text-amber-500" aria-hidden />
+        </motion.span>
+        <span className="mt-1.5 text-[11px] font-medium tracking-wider text-zinc-400 uppercase">zipando</span>
+      </>
+    );
+  } else if (status === "pronto" && estado.arquivos > 0) {
+    chave = "ok";
+    conteudo = <ChecagemDesenhada className="size-14 text-emerald-600" />;
+  } else if (status === "pronto") {
+    chave = "vazio";
+    conteudo = total === 0 ? <SearchX className="size-9 text-zinc-400" aria-hidden /> : <Paperclip className="size-9 text-zinc-400" aria-hidden />;
+  } else if (status === "erro") {
+    chave = "erro";
+    conteudo = <X className="size-10 text-rose-500" strokeWidth={2.5} aria-hidden />;
+  } else if (status === "cancelado") {
+    chave = "cancelado";
+    conteudo = <Pause className="size-9 text-amber-500" aria-hidden />;
+  }
 
   return (
-    <li className={`${carga.status === "baixando" ? "bg-emerald-50/40" : ""}`}>
-      <button
-        type="button"
-        onClick={() => temArquivos && setAbertoManual(!aberto)}
-        aria-expanded={temArquivos ? aberto : undefined}
-        className={`flex w-full items-center gap-3 px-4 py-3 text-left sm:px-5 ${temArquivos ? "hover:bg-zinc-50" : "cursor-default"}`}
+    <AnimatePresence mode="popLayout" initial={false}>
+      <motion.div
+        key={chave}
+        initial={{ opacity: 0, scale: 0.6 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.6 }}
+        transition={{ type: "spring", stiffness: 400, damping: 24 }}
+        className="flex flex-col items-center"
       >
-        <span className="shrink-0">{st.icone}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-zinc-900">
-            {carga.arquivoCarga || `Carga ${carga.idHeader}`}
-          </span>
-          <span className="block truncate text-xs text-zinc-500">{meta.join(" · ")}</span>
-          {carga.erro && <span className="mt-0.5 block text-xs text-red-600">{carga.erro}</span>}
-        </span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${st.badge}`}>
-          {st.rotulo(carga)}
-        </span>
-        <ChevronRight
-          className={`size-4 shrink-0 text-zinc-400 transition ${aberto ? "rotate-90" : ""} ${temArquivos ? "" : "invisible"}`}
-          aria-hidden
-        />
-      </button>
-      {aberto && temArquivos && (
-        <ul className="mb-2 ml-12 mr-4 overflow-hidden rounded-lg border border-zinc-100 bg-white sm:mr-5">
-          {carga.arquivos.map((a) => (
-            <li key={a.caminho} className="flex items-center gap-2.5 border-b border-zinc-100 px-3 py-2 last:border-0">
-              <IconeArquivo nome={a.nome} />
-              <span className="min-w-0 flex-1 truncate text-sm text-zinc-800" title={a.nome}>
-                {a.caminho.slice(a.caminho.lastIndexOf("/") + 1)}
-              </span>
-              <span className="shrink-0 text-xs tabular-nums text-zinc-400">{tamanho(a.tamanho)}</span>
-              <a
-                href={a.url}
-                download={a.caminho.slice(a.caminho.lastIndexOf("/") + 1)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
-                title="Baixar só este arquivo"
-              >
-                <Download className="size-3.5" aria-hidden />
-                <span className="hidden sm:inline">Baixar</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </li>
-  );
-}
-
-type Filtro = "todas" | "com" | "sem" | "falhas";
-
-function ListaCargas({ cargas }: { cargas: CargaEstado[] }) {
-  const [filtro, setFiltro] = useState<Filtro>("todas");
-  const contagem = useMemo(
-    () => ({
-      todas: cargas.length,
-      com: cargas.filter((c) => c.arquivos.length > 0 || (c.temAnexos && ["pendente", "baixando"].includes(c.status))).length,
-      sem: cargas.filter((c) => ["vazia", "sem-opcao"].includes(c.status) || !c.temAnexos).length,
-      falhas: cargas.filter((c) => ["falhou", "nao-processada"].includes(c.status)).length,
-    }),
-    [cargas],
-  );
-  const visiveis = cargas.filter((c) => {
-    if (filtro === "com") return c.arquivos.length > 0 || (c.temAnexos && ["pendente", "baixando"].includes(c.status));
-    if (filtro === "sem") return ["vazia", "sem-opcao"].includes(c.status) || !c.temAnexos;
-    if (filtro === "falhas") return ["falhou", "nao-processada"].includes(c.status);
-    return true;
-  });
-  // Com poucas cargas com arquivos, já mostra os arquivos abertos.
-  const poucas = cargas.filter((c) => c.arquivos.length > 0).length <= 3;
-  const filtros: { id: Filtro; rotulo: string }[] = [
-    { id: "todas", rotulo: "Todas" },
-    { id: "com", rotulo: "Com anexos" },
-    { id: "sem", rotulo: "Sem anexos" },
-    ...(contagem.falhas ? [{ id: "falhas" as const, rotulo: "Falhas" }] : []),
-  ];
-
-  return (
-    <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm" aria-label="Cargas">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 px-4 py-3 sm:px-5">
-        <h2 className="text-sm font-semibold text-zinc-900">Cargas encontradas</h2>
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filtrar cargas">
-          {filtros.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              role="tab"
-              aria-selected={filtro === f.id}
-              onClick={() => setFiltro(f.id)}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                filtro === f.id ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100"
-              }`}
-            >
-              {f.rotulo} <span className="tabular-nums opacity-60">{contagem[f.id]}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      {visiveis.length === 0 ? (
-        <p className="px-5 py-8 text-center text-sm text-zinc-500">Nenhuma carga neste filtro.</p>
-      ) : (
-        <ul className="max-h-[560px] divide-y divide-zinc-100 overflow-auto">
-          {visiveis.map((c) => (
-            <CargaItem key={c.indice} carga={c} abrirPadrao={poucas} />
-          ))}
-        </ul>
-      )}
-    </section>
+        {conteudo}
+      </motion.div>
+    </AnimatePresence>
   );
 }
 
 /* ------------------------------------------------------------------ */
+/* Atividade ao vivo                                                   */
+/* ------------------------------------------------------------------ */
 
-function Estatistica({ rotulo, valor, detalhe }: { rotulo: string; valor: string; detalhe?: string }) {
+const ArquivosRecentes = memo(function ArquivosRecentes({ cargas }: { cargas: CargaEstado[] | null }) {
+  const recentes = (cargas ?? []).flatMap((c) => c.arquivos).slice(-3).reverse();
+  if (recentes.length === 0) return null;
   return (
-    <div className="min-w-0">
-      <dt className="text-xs text-zinc-500">{rotulo}</dt>
-      <dd className="mt-0.5 truncate text-lg font-semibold tabular-nums text-zinc-900">
-        {valor}
-        {detalhe && <span className="ml-1 text-xs font-normal text-zinc-400">{detalhe}</span>}
-      </dd>
+    <div>
+      <p className="mb-1.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">Chegaram agora</p>
+      <ul className="space-y-1.5">
+        <AnimatePresence initial={false} mode="popLayout">
+          {recentes.map((a) => (
+            <motion.li
+              key={a.caminho}
+              layout
+              initial={{ opacity: 0, x: -24, scale: 0.95 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={mola}
+              className="flex items-center gap-2.5 rounded-xl bg-white px-2.5 py-1.5 text-sm ring-1 ring-zinc-100"
+            >
+              <IconeArquivo nome={a.nome} comFundo />
+              <span className="min-w-0 flex-1 truncate text-zinc-700" title={a.nome}>
+                {a.caminho.slice(a.caminho.lastIndexOf("/") + 1)}
+              </span>
+              <span className="text-xs text-zinc-400 tabular-nums">{tamanho(a.tamanho)}</span>
+              <Check className="size-4 text-emerald-500" aria-hidden />
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </ul>
     </div>
+  );
+});
+
+function Atividade({ estado, total }: { estado: Execucao; total: number }) {
+  const { recebendo, params, cargas } = estado;
+  const atual = cargas?.find((c) => c.status === "baixando");
+  let chave: string;
+  let texto: string;
+  if (estado.status === "zipando") {
+    chave = "zip";
+    texto = "Montando o .zip no seu navegador…";
+  } else if (recebendo) {
+    chave = `rec-${recebendo.nome}`;
+    texto = `Recebendo ${recebendo.nome}`;
+  } else if (estado.fase === "login") {
+    chave = "login";
+    texto = "Abrindo o navegador e entrando no dnways…";
+  } else if (estado.fase === "abrindo") {
+    chave = "abrindo";
+    texto = "Abrindo Importação e Monitor de Cessões › Cargas…";
+  } else if (estado.fase === "consultando" && params) {
+    chave = "consultando";
+    texto = `Consultando cargas de ${br(params.dataInicial)}${params.dataFim !== params.dataInicial ? ` a ${br(params.dataFim)}` : ""}…`;
+  } else if (atual) {
+    chave = `carga-${atual.indice}`;
+    texto = `Carga ${atual.indice} de ${total}: ${atual.arquivoCarga || atual.idHeader}`;
+  } else {
+    chave = "baixando";
+    texto = "Baixando anexos…";
+  }
+  const pctArquivo = recebendo ? Math.min(1, recebendo.recebidos / Math.max(recebendo.tamanho, 1)) : null;
+
+  return (
+    <motion.div
+      key="atividade"
+      initial={{ opacity: 0, height: 0 }}
+      animate={{ opacity: 1, height: "auto" }}
+      exit={{ opacity: 0, height: 0 }}
+      className="overflow-hidden"
+    >
+      <div className="space-y-3 pt-5">
+        <div className="rounded-2xl bg-zinc-50 px-4 py-3 ring-1 ring-zinc-100">
+          <div className="flex items-center gap-3">
+            <span className="relative flex size-2.5 shrink-0">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+              <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500" />
+            </span>
+            <div className="relative h-5 min-w-0 flex-1 overflow-hidden">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.p
+                  key={chave}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -14 }}
+                  transition={{ duration: 0.22 }}
+                  className="truncate text-sm text-zinc-700"
+                >
+                  {texto}
+                </motion.p>
+              </AnimatePresence>
+            </div>
+            {pctArquivo !== null && recebendo && (
+              <span className="shrink-0 text-xs text-zinc-500 tabular-nums">
+                {Math.round(pctArquivo * 100)}% de {tamanho(recebendo.tamanho)}
+              </span>
+            )}
+          </div>
+          <AnimatePresence>
+            {pctArquivo !== null && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 4 }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mt-2.5 overflow-hidden rounded-full bg-zinc-200"
+              >
+                <motion.div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
+                  animate={{ width: `${pctArquivo * 100}%` }}
+                  transition={{ ease: "linear", duration: 0.15 }}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+        <ArquivosRecentes cargas={cargas} />
+      </div>
+    </motion.div>
   );
 }
 
-function estimativa(cargas: CargaEstado[] | null, agora: number): number | null {
-  if (!cargas) return null;
-  const feitas = cargas.filter((c) => c.inicio && c.fim && ["ok", "vazia"].includes(c.status));
-  if (feitas.length === 0) return null;
-  const media = feitas.reduce((s, c) => s + (c.fim! - c.inicio!), 0) / feitas.length;
-  const faltam = cargas.filter((c) => c.temAnexos && c.status === "pendente").length;
-  const atual = cargas.find((c) => c.status === "baixando");
-  const resto = atual?.inicio ? Math.max(0, media - (agora - atual.inicio)) : 0;
-  return (faltam * media + resto) / 1000;
-}
+/* ------------------------------------------------------------------ */
+/* Desfecho                                                            */
+/* ------------------------------------------------------------------ */
 
-function Banner({
+function Bloco({
   tom,
   icone,
   titulo,
   children,
   acoes,
 }: {
-  tom: "sucesso" | "neutro" | "aviso" | "erro";
+  tom: "neutro" | "aviso" | "erro";
   icone: React.ReactNode;
   titulo: string;
   children?: React.ReactNode;
   acoes?: React.ReactNode;
 }) {
   const cores = {
-    sucesso: "border-emerald-200 bg-emerald-50",
-    neutro: "border-zinc-200 bg-zinc-50",
-    aviso: "border-amber-200 bg-amber-50",
-    erro: "border-red-200 bg-red-50",
+    neutro: "bg-zinc-50 ring-zinc-200/70",
+    aviso: "bg-amber-50/70 ring-amber-200/70",
+    erro: "bg-rose-50/70 ring-rose-200/70",
   }[tom];
   return (
-    <div className={`rounded-lg border p-4 ${cores}`} role={tom === "erro" ? "alert" : "status"}>
+    <div className={`rounded-2xl p-4 ring-1 ${cores}`} role={tom === "erro" ? "alert" : "status"}>
       <div className="flex gap-3">
         <span className="mt-0.5 shrink-0">{icone}</span>
         <div className="min-w-0 flex-1">
@@ -333,320 +422,370 @@ function Banner({
   );
 }
 
-const botaoPrimario =
-  "inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600";
-const botaoSecundario =
-  "inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3.5 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50";
-
-function Desfecho({ estado, autoBaixou, onBaixarZip, onNova, onRepetir, onSugestao }: Omit<Props, "agora" | "onCancelar">) {
+function Desfecho({ estado, autoBaixou, onBaixarZip, onNova, onRepetir, onSugestao }: Props) {
   const { status, resumo, zip, params, erro } = estado;
   if (!params) return null;
   const nTotal = estado.cargas?.length ?? 0;
   const faltaram = resumo ? resumo.cargas - resumo.processadas : 0;
-  const botaoZip = zip && (
-    <button type="button" onClick={onBaixarZip} className={botaoPrimario}>
-      <Download className="size-4" aria-hidden />
-      Baixar .zip <span className="font-normal opacity-80">({tamanho(zip.blob.size)})</span>
-    </button>
-  );
+
   const nova = (
-    <button type="button" onClick={onNova} className={botaoSecundario}>
+    <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onNova} className={botaoSecundario}>
       <Search className="size-4" aria-hidden />
       Nova consulta
-    </button>
+    </motion.button>
+  );
+  const botaoZip = zip && (
+    <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onBaixarZip} className={`group ${botaoPrimario}`}>
+      <Download className="size-4 transition-transform group-hover:translate-y-0.5" aria-hidden />
+      Baixar .zip <span className="font-normal opacity-80">({tamanho(zip.blob.size)})</span>
+    </motion.button>
   );
 
-  if (status === "cancelado") {
-    return (
-      <Banner tom="aviso" icone={<TriangleAlert className="size-5 text-amber-600" />} titulo="Execução cancelada">
-        {estado.arquivos > 0 ? `${estado.arquivos} arquivo(s) chegaram antes do cancelamento.` : "Nenhum arquivo foi baixado."}
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={onRepetir} className={botaoPrimario}>
-            <RotateCcw className="size-4" aria-hidden />
-            Rodar de novo
-          </button>
-          {nova}
-        </div>
-      </Banner>
-    );
-  }
+  let conteudo: React.ReactNode;
 
-  if (status === "erro") {
-    return (
-      <Banner
+  if (status === "cancelado") {
+    conteudo = (
+      <Bloco
+        tom="aviso"
+        icone={<TriangleAlert className="size-5 text-amber-600" aria-hidden />}
+        titulo="Execução cancelada"
+        acoes={
+          <>
+            <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onRepetir} className={botaoPrimario}>
+              <RotateCcw className="size-4" aria-hidden />
+              Rodar de novo
+            </motion.button>
+            {nova}
+          </>
+        }
+      >
+        {estado.arquivos > 0 ? `${estado.arquivos} arquivo(s) chegaram antes do cancelamento.` : "Nenhum arquivo foi baixado."}
+      </Bloco>
+    );
+  } else if (status === "erro") {
+    conteudo = (
+      <Bloco
         tom="erro"
-        icone={<CircleAlert className="size-5 text-red-600" />}
+        icone={<CircleAlert className="size-5 text-rose-600" aria-hidden />}
         titulo="Não deu para terminar"
         acoes={
           <>
-            <button type="button" onClick={onRepetir} className={botaoPrimario}>
+            <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onRepetir} className={botaoPrimario}>
               <RotateCcw className="size-4" aria-hidden />
               Tentar de novo
-            </button>
+            </motion.button>
             {botaoZip}
           </>
         }
       >
         {erro}
         {zip && ` O .zip tem os ${estado.arquivos} arquivo(s) que chegaram até a falha.`}
-      </Banner>
+      </Bloco>
     );
-  }
-
-  if (status !== "pronto") return null;
-
-  if (nTotal === 0) {
+  } else if (nTotal === 0) {
     const dia = params.dataInicial === params.dataFim;
     const anterior = diaUtilAnterior(params.dataInicial);
-    return (
-      <Banner
+    conteudo = (
+      <Bloco
         tom="neutro"
-        icone={<Search className="size-5 text-zinc-400" />}
+        icone={<SearchX className="size-5 text-zinc-400" aria-hidden />}
         titulo={`Nenhuma carga em ${periodoTexto(params.dataInicial, params.dataFim)}`}
         acoes={
           <>
             {dia && (
-              <button type="button" onClick={() => onSugestao(anterior, anterior)} className={botaoSecundario}>
+              <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={() => onSugestao(anterior, anterior)} className={botaoSecundario}>
                 Tentar {brCurto(anterior)} (dia útil anterior)
-              </button>
+              </motion.button>
             )}
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.96 }}
               onClick={() => onSugestao(inicioDoMes(params.dataInicial), dia ? fimDoMes(params.dataInicial) : params.dataFim)}
               className={botaoSecundario}
             >
               Buscar no mês inteiro
-            </button>
+            </motion.button>
           </>
         }
       >
         O dnways não tem cargas de {abreviarFundo(params.carteiraNome)} nesse período (tipo de arquivo: Todos).
-      </Banner>
+      </Bloco>
     );
-  }
-
-  if (estado.arquivos === 0) {
-    return (
-      <Banner tom="neutro" icone={<Paperclip className="size-5 text-zinc-400" />} titulo="Nenhum anexo para baixar" acoes={nova}>
+  } else if (estado.arquivos === 0) {
+    conteudo = (
+      <Bloco tom="neutro" icone={<Paperclip className="size-5 text-zinc-400" aria-hidden />} titulo="Nenhum anexo para baixar" acoes={nova}>
         {nTotal} carga(s) encontrada(s), mas nenhuma tem arquivos na coluna Ações.
-      </Banner>
+      </Bloco>
+    );
+  } else {
+    const comArquivos = estado.cargas?.filter((c) => c.arquivos.length > 0).length ?? 0;
+    conteudo = (
+      <div role="status">
+        <p className="text-2xl font-semibold tracking-tight text-zinc-900">
+          <NumeroAnimado valor={estado.arquivos} de={0} /> arquivo{estado.arquivos === 1 ? " baixado" : "s baixados"}
+        </p>
+        <p className="mt-0.5 text-sm text-zinc-500">
+          {comArquivos === nTotal ? `De ${nTotal} carga${nTotal === 1 ? "" : "s"}` : `De ${comArquivos} das ${nTotal} cargas encontradas`}
+          {" · "}
+          {tamanho(estado.bytes)} · {resumo ? duracao(resumo.segundos) : ""}
+        </p>
+        {faltaram > 0 && (
+          <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm text-amber-800">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            Faltaram {faltaram} carga(s) por causa do tempo limite do servidor. Rode de novo com um período menor.
+          </p>
+        )}
+        {zip && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...mola, delay: 0.25 }}
+            className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-3 ring-1 ring-emerald-200/60"
+          >
+            <motion.span
+              initial={{ scale: 0, rotate: -30 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={{ type: "spring", stiffness: 400, damping: 14, delay: 0.35 }}
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-white shadow-sm ring-1 ring-emerald-200"
+            >
+              <FileArchive className="size-5 text-amber-500" aria-hidden />
+            </motion.span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-zinc-900" title={zip.nome}>
+                {zip.nome}
+              </p>
+              <p className="flex items-center gap-1 text-xs text-emerald-700">
+                {autoBaixou ? (
+                  <>
+                    <Check className="size-3.5" strokeWidth={3} aria-hidden /> Já foi baixado para o seu computador
+                  </>
+                ) : (
+                  `${tamanho(zip.blob.size)} · pronto para baixar`
+                )}
+              </p>
+            </div>
+            {botaoZip}
+          </motion.div>
+        )}
+        <div className="mt-3">{nova}</div>
+      </div>
     );
   }
 
-  const comArquivos = estado.cargas?.filter((c) => c.arquivos.length > 0).length ?? 0;
   return (
-    <Banner
-      tom={faltaram > 0 ? "aviso" : "sucesso"}
-      icone={
-        faltaram > 0 ? <TriangleAlert className="size-5 text-amber-600" /> : <CircleCheck className="size-5 text-emerald-600" />
-      }
-      titulo={`${estado.arquivos} arquivo${estado.arquivos === 1 ? " baixado" : "s baixados"}`}
-      acoes={
-        <>
-          {botaoZip}
-          {nova}
-        </>
-      }
+    <motion.div
+      key="desfecho"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ ...mola, delay: 0.1 }}
+      className="pt-5"
     >
-      {comArquivos === nTotal
-        ? `De ${nTotal} carga${nTotal === 1 ? "" : "s"}`
-        : `De ${comArquivos} das ${nTotal} cargas encontradas`}{" "}
-      · {tamanho(estado.bytes)} · {resumo ? duracao(resumo.segundos) : ""}
-      {autoBaixou && " · o .zip já foi baixado"}
-      {faltaram > 0 && (
-        <p className="mt-1 text-amber-800">
-          Faltaram {faltaram} carga(s) por causa do tempo limite do servidor. Rode de novo com um período menor.
-        </p>
-      )}
-    </Banner>
+      {conteudo}
+    </motion.div>
   );
 }
 
 /* ------------------------------------------------------------------ */
+/* Visão da execução                                                   */
+/* ------------------------------------------------------------------ */
 
-function EstadoInicial() {
-  const passos = [
-    { n: 1, titulo: "Escolha o fundo", texto: "Busque pelo nome. Marque ★ nos que você usa sempre." },
-    { n: 2, titulo: "Escolha a data de aquisição", texto: "Vai em Data inicial e Data fim. Use “Período” para vários dias." },
-    { n: 3, titulo: "Buscar anexos", texto: "O robô consulta as cargas e baixa tudo da coluna Ações de cada uma." },
-  ];
+function estimativa(cargas: CargaEstado[] | null, agora: number): number | null {
+  if (!cargas) return null;
+  const feitas = cargas.filter((c) => c.inicio && c.fim && ["ok", "vazia"].includes(c.status));
+  if (feitas.length === 0) return null;
+  const media = feitas.reduce((s, c) => s + (c.fim! - c.inicio!), 0) / feitas.length;
+  const faltam = cargas.filter((c) => c.temAnexos && c.status === "pendente").length;
+  const atual = cargas.find((c) => c.status === "baixando");
+  const resto = atual?.inicio ? Math.max(0, media - (agora - atual.inicio)) : 0;
+  return (faltam * media + resto) / 1000;
+}
+
+function Ladrilho({ icone, rotulo, children, extra }: { icone: React.ReactNode; rotulo: string; children: React.ReactNode; extra?: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-zinc-300 bg-white/60 p-6 sm:p-8">
-      <h2 className="text-base font-semibold text-zinc-900">Como funciona</h2>
-      <ol className="mt-4 grid gap-4 sm:grid-cols-3">
-        {passos.map((p) => (
-          <li key={p.n} className="flex gap-3 sm:flex-col sm:gap-2">
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-emerald-600 text-sm font-semibold text-white">
-              {p.n}
-            </span>
-            <div>
-              <p className="text-sm font-medium text-zinc-900">{p.titulo}</p>
-              <p className="mt-0.5 text-sm text-zinc-500">{p.texto}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-6 rounded-lg bg-zinc-50 p-4">
-        <p className="text-xs font-medium uppercase tracking-wide text-zinc-400">O que vem no .zip</p>
-        <div className="mt-2 space-y-1 font-mono text-xs text-zinc-600">
-          <p className="flex items-center gap-1.5">
-            <FileArchive className="size-3.5 text-amber-600" aria-hidden /> Anexos - MJC FIDC - 2026-12-15.zip
-          </p>
-          <p className="flex items-center gap-1.5 pl-4">
-            <Folder className="size-3.5 text-zinc-400" aria-hidden /> 2026-12-15 - Carga 2422 - CB151202.REM/
-          </p>
-          <p className="flex items-center gap-1.5 pl-8">
-            <FileText className="size-3.5 text-red-500" aria-hidden /> Contrato de cessão.pdf
-          </p>
-          <p className="flex items-center gap-1.5 pl-8">
-            <FileSpreadsheet className="size-3.5 text-emerald-600" aria-hidden /> Borderô.xlsx
-          </p>
-        </div>
-        <p className="mt-3 text-xs text-zinc-500">Uma pasta por carga. Cada arquivo também pode ser baixado separado.</p>
-      </div>
+    <div className="min-w-0 rounded-2xl bg-zinc-50/80 px-3.5 py-3 ring-1 ring-zinc-100">
+      <dt className="flex items-center gap-1.5 text-xs text-zinc-500">
+        {icone}
+        {rotulo}
+      </dt>
+      <dd className="mt-1 truncate text-lg leading-tight font-semibold text-zinc-900 tabular-nums">{children}</dd>
+      {extra}
     </div>
   );
 }
 
-function LogTecnico({ estado, abertoPadrao }: { estado: Execucao; abertoPadrao: boolean }) {
-  const [aberto, setAberto] = useState<boolean | null>(null);
-  const mostrar = aberto ?? abertoPadrao;
-  if (estado.logs.length === 0) return null;
-  const avisos = estado.logs.filter((l) => l.nivel !== "info").length;
-  return (
-    <section className="rounded-xl border border-zinc-200 bg-white shadow-sm">
-      <button
-        type="button"
-        onClick={() => setAberto(!mostrar)}
-        aria-expanded={mostrar}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-50 sm:px-5"
-      >
-        <ChevronRight className={`size-4 text-zinc-400 transition ${mostrar ? "rotate-90" : ""}`} aria-hidden />
-        Log técnico
-        <span className="text-xs font-normal text-zinc-400">{estado.logs.length} linhas</span>
-        {avisos > 0 && (
-          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-            {avisos} aviso{avisos > 1 ? "s" : ""}
-          </span>
-        )}
-      </button>
-      {mostrar && (
-        <div className="max-h-64 overflow-auto border-t border-zinc-100 bg-zinc-950 px-4 py-3 font-mono text-xs leading-relaxed sm:px-5">
-          {estado.logs.map((l, i) => (
-            <div
-              key={i}
-              className={l.nivel === "erro" ? "text-red-400" : l.nivel === "aviso" ? "text-amber-300" : "text-zinc-300"}
-            >
-              <span className="select-none text-zinc-600">{l.hora} </span>
-              {l.mensagem}
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
-export function PainelExecucao(props: Props) {
+function VisaoExecucao(props: Props) {
   const { estado, agora, onCancelar } = props;
-  if (estado.status === "ocioso" || !estado.params) return <EstadoInicial />;
-
+  const params = estado.params!;
   const rodando = estado.status === "rodando" || estado.status === "zipando";
   const cargas = estado.cargas;
   const total = cargas?.length ?? 0;
   const concluidas = cargas?.filter((c) => !["pendente", "baixando", "nao-processada"].includes(c.status)).length ?? 0;
   const segundos = Math.max(0, ((estado.fimEm ?? agora) - (estado.inicio ?? agora)) / 1000);
   const eta = rodando && estado.fase === "baixando" ? estimativa(cargas, agora) : null;
-  const pct = total ? (concluidas / total) * 100 : 0;
-  const recebendo = estado.recebendo;
+  const sucesso = estado.status === "pronto" && estado.arquivos > 0;
+
+  const valorAnel =
+    estado.status === "rodando"
+      ? estado.fase === "baixando" && total > 0
+        ? concluidas / total
+        : null
+      : estado.status === "zipando" || estado.status === "pronto"
+        ? 1
+        : total
+          ? concluidas / total
+          : 1;
+  const tomAnel: TomAnel =
+    estado.status === "erro"
+      ? "erro"
+      : estado.status === "cancelado"
+        ? "aviso"
+        : estado.status === "pronto"
+          ? sucesso
+            ? "sucesso"
+            : "neutro"
+          : "progresso";
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5" aria-live="polite">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold text-zinc-900" title={estado.params.carteiraNome}>
-              {abreviarFundo(estado.params.carteiraNome)}
-            </h2>
-            <p className="text-sm text-zinc-500">
-              Aquisição em {periodoTexto(estado.params.dataInicial, estado.params.dataFim)}
-            </p>
-          </div>
+      <section
+        className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/80 shadow-sm shadow-zinc-900/[0.03] backdrop-blur-xl"
+        aria-live="polite"
+      >
+        {/* barra fina no topo enquanto roda */}
+        <AnimatePresence>
           {rodando && (
-            <button
-              type="button"
-              onClick={onCancelar}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-zinc-300 px-3 text-sm text-zinc-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-x-0 top-0 h-1 overflow-hidden bg-emerald-100"
             >
-              <X className="size-4" aria-hidden />
-              Cancelar
-            </button>
-          )}
-        </div>
-
-        <div className="mt-4">
-          <Etapas estado={estado} />
-        </div>
-
-        <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-zinc-100 pt-4 sm:grid-cols-4">
-          <Estatistica rotulo="Cargas" valor={cargas ? `${concluidas}/${total}` : "—"} />
-          <Estatistica rotulo="Arquivos" valor={String(estado.arquivos)} />
-          <Estatistica rotulo="Tamanho" valor={estado.bytes ? tamanho(estado.bytes) : "—"} />
-          <Estatistica
-            rotulo="Tempo"
-            valor={duracao(segundos)}
-            detalhe={eta !== null && eta > 3 ? `≈ ${duracao(eta)} restantes` : undefined}
-          />
-        </dl>
-
-        {rodando && (
-          <div className="mt-4">
-            <div
-              className="h-1.5 overflow-hidden rounded-full bg-zinc-100"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={cargas ? Math.round(pct) : undefined}
-            >
-              {cargas ? (
-                <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${Math.max(pct, 3)}%` }} />
+              {valorAnel === null ? (
+                <div className="h-full w-1/3 animate-deslizar rounded-full bg-gradient-to-r from-emerald-400 to-teal-500" />
               ) : (
-                <div className="h-full w-1/3 animate-[deslizar_1.2s_ease-in-out_infinite] rounded-full bg-emerald-400" />
+                <motion.div
+                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-500"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${Math.max(valorAnel * 100, 3)}%` }}
+                  transition={{ type: "spring", stiffness: 60, damping: 20 }}
+                />
               )}
-            </div>
-            <p className="mt-2 truncate text-xs text-zinc-500">
-              {estado.status === "zipando"
-                ? "Montando o .zip no seu navegador..."
-                : recebendo
-                  ? `Recebendo ${recebendo.nome} (${Math.round((recebendo.recebidos / Math.max(recebendo.tamanho, 1)) * 100)}% de ${tamanho(recebendo.tamanho)})`
-                  : estado.fase === "login"
-                    ? "Abrindo o navegador e entrando no dnways..."
-                    : estado.fase === "abrindo"
-                      ? "Abrindo Importação e Monitor de Cessões › Cargas..."
-                      : estado.fase === "consultando"
-                        ? `Consultando cargas de ${br(estado.params.dataInicial)}${estado.params.dataFim !== estado.params.dataInicial ? ` a ${br(estado.params.dataFim)}` : ""}...`
-                        : (() => {
-                            const atual = cargas?.find((c) => c.status === "baixando");
-                            return atual
-                              ? `Carga ${atual.indice} de ${total}: ${atual.arquivoCarga || atual.idHeader}`
-                              : "Baixando anexos...";
-                          })()}
-            </p>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {!rodando && (
-          <div className="mt-4">
-            <Desfecho {...props} />
+        <div className="p-5 sm:p-6">
+          <div className="flex items-start gap-3">
+            <AvatarFundo nome={params.carteiraNome} tamanho="lg" />
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-lg font-semibold tracking-tight text-zinc-900" title={params.carteiraNome}>
+                {abreviarFundo(params.carteiraNome)}
+              </h2>
+              <p className="flex items-center gap-1.5 text-sm text-zinc-500">
+                <CalendarDays className="size-3.5" aria-hidden />
+                Aquisição em {periodoTexto(params.dataInicial, params.dataFim)}
+              </p>
+            </div>
+            <AnimatePresence>
+              {rodando && (
+                <motion.button
+                  type="button"
+                  onClick={onCancelar}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
+                  whileTap={{ scale: 0.94 }}
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm text-zinc-600 ring-1 ring-zinc-200 transition hover:bg-rose-50 hover:text-rose-700 hover:ring-rose-200"
+                >
+                  <X className="size-4" aria-hidden />
+                  Cancelar
+                </motion.button>
+              )}
+            </AnimatePresence>
           </div>
-        )}
+
+          <div className="mt-6 flex items-center gap-6 sm:gap-8">
+            <div className="relative">
+              <AnelProgresso valor={valorAnel} tom={tomAnel}>
+                <CentroAnel estado={estado} concluidas={concluidas} total={total} />
+              </AnelProgresso>
+              {sucesso && <Confete />}
+            </div>
+            <Etapas estado={estado} />
+          </div>
+
+          <dl className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Ladrilho icone={<Layers className="size-3.5" aria-hidden />} rotulo="Cargas">
+              {cargas ? (
+                <>
+                  <NumeroAnimado valor={concluidas} />
+                  <span className="text-zinc-400">/{total}</span>
+                </>
+              ) : (
+                "—"
+              )}
+            </Ladrilho>
+            <Ladrilho icone={<Paperclip className="size-3.5" aria-hidden />} rotulo="Arquivos">
+              <NumeroAnimado valor={estado.arquivos} />
+            </Ladrilho>
+            <Ladrilho icone={<HardDrive className="size-3.5" aria-hidden />} rotulo="Tamanho">
+              {estado.bytes ? <NumeroAnimado valor={estado.bytes} formatar={(n) => tamanho(Math.round(n))} /> : "—"}
+            </Ladrilho>
+            <Ladrilho
+              icone={<Timer className="size-3.5" aria-hidden />}
+              rotulo="Tempo"
+              extra={
+                eta !== null && eta > 3 ? (
+                  <span className="mt-0.5 block truncate text-[11px] text-emerald-700">≈ {duracao(eta)} restantes</span>
+                ) : null
+              }
+            >
+              {duracao(segundos)}
+            </Ladrilho>
+          </dl>
+
+          <AnimatePresence mode="wait" initial={false}>
+            {rodando ? <Atividade key="atividade" estado={estado} total={total} /> : <Desfecho key="desfecho" {...props} />}
+          </AnimatePresence>
+        </div>
       </section>
 
       {cargas && cargas.length > 0 && <ListaCargas cargas={cargas} />}
 
-      <LogTecnico estado={estado} abertoPadrao={estado.status === "erro"} />
+      <LogTecnico logs={estado.logs} abertoPadrao={estado.status === "erro"} rodando={rodando} />
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+export function PainelExecucao(props: Props) {
+  const { estado, previa, ehMac } = props;
+  const ocioso = estado.status === "ocioso" || !estado.params;
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      {ocioso ? (
+        <motion.div
+          key="inicial"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -12, scale: 0.98 }}
+          transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
+        >
+          <EstadoInicial fundo={previa.fundo} dataInicial={previa.dataInicial} dataFim={previa.dataFim} ehMac={ehMac} />
+        </motion.div>
+      ) : (
+        <motion.div
+          key={`execucao-${estado.inicio}`}
+          initial={{ opacity: 0, y: 24, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -12, scale: 0.98 }}
+          transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
+        >
+          <VisaoExecucao {...props} />
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

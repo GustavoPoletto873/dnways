@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, Download, LoaderCircle, Search } from "lucide-react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { ArrowRight, Bell, Check, Download, LoaderCircle, Sparkles } from "lucide-react";
 import { FundoCombobox, type Carteira } from "@/components/FundoCombobox";
 import { SeletorData, type ModoData } from "@/components/SeletorData";
 import { PainelExecucao } from "@/components/PainelExecucao";
 import { Historico, type ItemHistorico } from "@/components/Historico";
+import { Cabecalho } from "@/components/Cabecalho";
+import { Interruptor } from "@/components/ui/Interruptor";
+import { ProvedorAvisos, useAvisos } from "@/components/ui/Avisos";
 import { useArmazenado } from "@/hooks/useArmazenado";
 import { useExecucao, type ParametrosExecucao } from "@/hooks/useExecucao";
 import { abreviarFundo, baixarBlob, hojeISO, nomeDiaSemana, periodoTexto, tamanho } from "@/lib/formatos";
@@ -17,7 +21,163 @@ type CacheCarteiras = { quando: number; lista: Carteira[] } | null;
 const TITULO = "Anexos das cessões";
 
 export function Painel() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <ProvedorAvisos>
+        <PainelInterno />
+      </ProvedorAvisos>
+    </MotionConfig>
+  );
+}
+
+/* ---------- passo numerado do formulário, com a linha que se preenche ---------- */
+
+function Passo({
+  n,
+  feito,
+  atual,
+  rodando,
+  ultimo,
+  children,
+}: {
+  n: number;
+  feito: boolean;
+  atual: boolean;
+  rodando?: boolean;
+  ultimo?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-3">
+      <div className="flex flex-col items-center">
+        <span className="relative grid size-7 shrink-0 place-items-center">
+          {atual && !feito && (
+            <span aria-hidden className="absolute -inset-1 animate-pulse rounded-full bg-emerald-400/20" />
+          )}
+          <AnimatePresence mode="popLayout" initial={false}>
+            {rodando ? (
+              <motion.span
+                key="r"
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                exit={{ scale: 0 }}
+                className="grid size-7 place-items-center rounded-full bg-emerald-500 text-white shadow-md shadow-emerald-500/30"
+              >
+                <LoaderCircle className="size-4 animate-spin" aria-hidden />
+              </motion.span>
+            ) : feito ? (
+              <motion.span
+                key="f"
+                initial={{ scale: 0, rotate: -45 }}
+                animate={{ scale: 1, rotate: 0 }}
+                exit={{ scale: 0 }}
+                transition={{ type: "spring", stiffness: 600, damping: 18 }}
+                className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/30"
+              >
+                <Check className="size-4" strokeWidth={3} aria-hidden />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="n"
+                initial={{ scale: 0.6, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.6, opacity: 0 }}
+                className={`relative grid size-7 place-items-center rounded-full bg-white text-xs font-semibold ring-1 transition-colors ${
+                  atual ? "text-emerald-700 ring-2 ring-emerald-500" : "text-zinc-400 ring-zinc-200"
+                }`}
+              >
+                {n}
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </span>
+        {!ultimo && (
+          <span aria-hidden className="my-1.5 w-0.5 flex-1 overflow-hidden rounded-full bg-zinc-200/80">
+            <motion.span
+              className="block size-full origin-top bg-gradient-to-b from-emerald-500 to-teal-500"
+              initial={false}
+              animate={{ scaleY: feito ? 1 : 0 }}
+              transition={{ type: "spring", stiffness: 120, damping: 22 }}
+            />
+          </span>
+        )}
+      </div>
+      <div className={`min-w-0 pt-0.5 ${ultimo ? "" : "pb-6"}`}>{children}</div>
+    </div>
+  );
+}
+
+/* ---------- botão principal ---------- */
+
+function BotaoBuscar({ podeRodar, rodando, pct, rotulo }: { podeRodar: boolean; rodando: boolean; pct: number | null; rotulo: string }) {
+  const chave = rodando ? `r-${rotulo}` : podeRodar ? "ok" : "off";
+  return (
+    <motion.button
+      type="submit"
+      disabled={!podeRodar}
+      whileHover={podeRodar ? { y: -1 } : undefined}
+      whileTap={podeRodar ? { scale: 0.98, y: 0 } : undefined}
+      transition={{ type: "spring", stiffness: 500, damping: 30 }}
+      className={`group relative flex h-13 w-full items-center justify-center overflow-hidden rounded-2xl text-[15px] font-semibold transition-[background-color,box-shadow,color] duration-300 focus-visible:ring-4 focus-visible:ring-emerald-500/30 focus-visible:outline-none ${
+        rodando
+          ? "cursor-progress bg-emerald-800 text-white shadow-lg shadow-emerald-900/20"
+          : podeRodar
+            ? "bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-600/30 hover:shadow-xl hover:shadow-emerald-600/40"
+            : "cursor-not-allowed bg-zinc-100 text-zinc-400"
+      }`}
+    >
+      {/* preenchimento listrado com o progresso */}
+      <AnimatePresence>
+        {rodando && (
+          <motion.span
+            aria-hidden
+            className="listras animate-listras absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-600 to-teal-500"
+            initial={{ width: "0%" }}
+            animate={{ width: `${pct === null ? 100 : Math.max(pct, 4)}%`, opacity: pct === null ? 0.55 : 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ type: "spring", stiffness: 60, damping: 20 }}
+          />
+        )}
+      </AnimatePresence>
+      {/* brilho que atravessa no hover */}
+      {podeRodar && (
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 w-1/4 -translate-x-full bg-gradient-to-r from-transparent via-white/45 to-transparent group-hover:animate-brilho"
+        />
+      )}
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={chave}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -12 }}
+          transition={{ duration: 0.2 }}
+          className="relative flex items-center gap-2"
+        >
+          {rodando ? (
+            <>
+              <LoaderCircle className="size-4 animate-spin" aria-hidden />
+              {rotulo}
+            </>
+          ) : (
+            <>
+              <Sparkles className={`size-4 transition-transform duration-300 ${podeRodar ? "group-hover:rotate-12 group-hover:scale-110" : ""}`} aria-hidden />
+              Buscar anexos
+              {podeRodar && <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" aria-hidden />}
+            </>
+          )}
+        </motion.span>
+      </AnimatePresence>
+    </motion.button>
+  );
+}
+
+/* ---------- painel ---------- */
+
+function PainelInterno() {
   const { estado, iniciar, cancelar, limpar } = useExecucao();
+  const avisar = useAvisos();
 
   // Preferências e memória do navegador
   const [cache, setCache] = useArmazenado<CacheCarteiras>("dnways:carteiras", null);
@@ -36,6 +196,7 @@ export function Painel() {
   const [agora, setAgora] = useState(0); // definido no navegador, depois de montar
   const [autoBaixou, setAutoBaixou] = useState(false);
   const [avisoNotificacao, setAvisoNotificacao] = useState<string | null>(null);
+  const [ehMac, setEhMac] = useState(false);
 
   const fundoRef = useRef<HTMLInputElement>(null);
   const resultadoRef = useRef<HTMLDivElement>(null);
@@ -46,17 +207,22 @@ export function Painel() {
 
   /* ---------- lista de fundos: mostra o cache na hora, atualiza em segundo plano ---------- */
   const atualizarCarteiras = useCallback(
-    async (forcar = false) => {
+    async (forcar = false): Promise<number | null> => {
       setAtualizando(true);
       setErroCarteiras(null);
       try {
         const r = await fetch(`/api/carteiras${forcar ? "?atualizar=1" : ""}`, { cache: "no-store" });
-        if (r.status === 401) return irParaLogin();
+        if (r.status === 401) {
+          irParaLogin();
+          return null;
+        }
         const j = await r.json();
         if (!r.ok) throw new Error(j.erro || "Falha ao carregar os fundos.");
         setCache({ quando: Date.now(), lista: j.carteiras });
+        return j.carteiras.length as number;
       } catch (e) {
         setErroCarteiras(e instanceof Error ? e.message : "Falha ao carregar os fundos.");
+        return null;
       } finally {
         setAtualizando(false);
       }
@@ -70,6 +236,7 @@ export function Painel() {
     setHoje(h);
     setDataInicial((d) => d || h);
     setDataFim((d) => d || h);
+    setEhMac(/Mac|iPhone|iPad/.test(navigator.platform));
     /* eslint-enable react-hooks/set-state-in-effect */
     void atualizarCarteiras();
   }, [atualizarCarteiras]);
@@ -111,8 +278,9 @@ export function Painel() {
   }, [rodando]);
 
   /* ---------- executar ---------- */
-  const podeRodar = !!carteira && !!dataInicial && !!dataFim && dataFim >= dataInicial && !rodando;
-  const motivo = !carteira ? "Escolha um fundo" : !dataInicial ? "Escolha a data" : dataFim < dataInicial ? "A data final é anterior à inicial" : null;
+  const datasOk = !!dataInicial && !!dataFim && dataFim >= dataInicial;
+  const podeRodar = !!carteira && datasOk && !rodando;
+  const motivo = !carteira ? "Escolha um fundo para começar" : !dataInicial ? "Escolha a data" : dataFim < dataInicial ? "A data final é anterior à inicial" : null;
 
   const executar = useCallback(
     async (override?: Partial<ParametrosExecucao>) => {
@@ -151,6 +319,7 @@ export function Painel() {
       if (r.zip && r.status === "pronto" && prefs.autoBaixar) {
         baixarBlob(r.zip.blob, r.zip.nome);
         setAutoBaixou(true);
+        avisar(`O .zip foi baixado (${tamanho(r.zip.blob.size)})`, "sucesso");
       }
 
       if (prefs.notificar && document.hidden && "Notification" in window && Notification.permission === "granted") {
@@ -172,7 +341,7 @@ export function Painel() {
         };
       }
     },
-    [carteiraId, carteira, dataInicial, dataFim, rodando, iniciar, prefs, setHistorico, setRecentes],
+    [carteiraId, carteira, dataInicial, dataFim, rodando, iniciar, prefs, setHistorico, setRecentes, avisar],
   );
 
   /* ---------- Ctrl/⌘ + Enter executa de qualquer lugar ---------- */
@@ -215,6 +384,12 @@ export function Painel() {
     void executar({ carteiraId: i.carteiraId, carteiraNome: i.carteiraNome, dataInicial: i.dataInicial, dataFim: i.dataFim });
   }
 
+  function alternarFavorito(id: string) {
+    const era = favoritos.includes(id);
+    setFavoritos((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
+    avisar(era ? "Removido dos favoritos" : "Fixado nos favoritos", "favorito");
+  }
+
   async function alternarNotificacao(ligar: boolean) {
     setAvisoNotificacao(null);
     if (!ligar) return setPrefs((p) => ({ ...p, notificar: false }));
@@ -225,134 +400,166 @@ export function Painel() {
       return setPrefs((p) => ({ ...p, notificar: false }));
     }
     setPrefs((p) => ({ ...p, notificar: true }));
+    avisar("Vou avisar quando terminar", "info");
   }
 
-  const ehMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+  /* ---------- números para o botão e os passos ---------- */
+  const total = estado.cargas?.length ?? 0;
+  const feitas = estado.cargas?.filter((c) => !["pendente", "baixando"].includes(c.status)).length ?? 0;
+  const pct = estado.status === "zipando" ? 100 : total ? (feitas / total) * 100 : null;
+  const rotuloRodando =
+    estado.status === "zipando" ? "Montando o .zip…" : total ? `Baixando ${feitas} de ${total}…` : "Consultando o dnways…";
+  const passoAtual = !carteira ? 1 : !datasOk ? 2 : 3;
+
+  const resumo = rodando
+    ? "Pode trocar de aba: o progresso aparece no título."
+    : motivo ??
+      (dataInicial === dataFim
+        ? `Aquisição em ${nomeDiaSemana(dataInicial).split("-")[0]}, ${periodoTexto(dataInicial, dataFim)}`
+        : `Aquisição de ${periodoTexto(dataInicial, dataFim)}`);
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[400px_minmax(0,1fr)]">
-      <div className="flex flex-col gap-4 lg:sticky lg:top-6">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void executar();
-          }}
-          className="flex flex-col gap-5 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm"
-          aria-label="Nova consulta"
-        >
-          <FundoCombobox
-            inputRef={fundoRef}
-            carteiras={carteiras}
-            atualizando={atualizando}
-            erro={erroCarteiras && cache ? `Não consegui atualizar a lista (${erroCarteiras}). Mostrando a última salva.` : erroCarteiras}
-            valor={carteiraId}
-            onChange={setCarteiraId}
-            favoritos={favoritos}
-            onFavorito={(id) => setFavoritos((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]))}
-            recentes={recentes}
-            onAtualizar={() => atualizarCarteiras(true)}
-            desabilitado={rodando}
-          />
-
-          <SeletorData
-            hoje={hoje}
-            modo={modo}
-            onModo={setModo}
-            dataInicial={dataInicial}
-            dataFim={dataFim}
-            onChange={mudarDatas}
-            desabilitado={rodando}
-          />
-
-          <div className="flex flex-col gap-2 border-t border-zinc-100 pt-4">
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-zinc-700">
-              <input
-                type="checkbox"
-                checked={prefs.autoBaixar}
-                onChange={(e) => setPrefs((p) => ({ ...p, autoBaixar: e.target.checked }))}
-                className="size-4 rounded border-zinc-300 accent-emerald-600"
-              />
-              <Download className="size-4 text-zinc-400" aria-hidden />
-              Baixar o .zip automaticamente ao terminar
-            </label>
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-zinc-700">
-              <input
-                type="checkbox"
-                checked={prefs.notificar}
-                onChange={(e) => void alternarNotificacao(e.target.checked)}
-                className="size-4 rounded border-zinc-300 accent-emerald-600"
-              />
-              <Bell className="size-4 text-zinc-400" aria-hidden />
-              Avisar quando terminar (se eu sair da aba)
-            </label>
-            {avisoNotificacao && <p className="pl-6 text-xs text-amber-700">{avisoNotificacao}</p>}
-          </div>
-
-          <div>
-            <button
-              type="submit"
-              disabled={!podeRodar}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500 disabled:shadow-none"
+    <>
+      <Cabecalho estado={estado} />
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+        <div className="grid items-start gap-6 lg:grid-cols-[420px_minmax(0,1fr)]">
+          <motion.div
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ type: "spring", stiffness: 220, damping: 26 }}
+            className="flex flex-col gap-4 lg:sticky lg:top-[84px]"
+          >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void executar();
+              }}
+              className="rounded-3xl border border-zinc-200/80 bg-white/80 p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03),0_12px_32px_-16px_rgb(0_0_0/0.12)] backdrop-blur-xl sm:p-6"
+              aria-label="Nova consulta"
             >
-              {rodando ? (
-                <>
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden />
-                  Executando...
-                </>
-              ) : (
-                <>
-                  <Search className="size-4" aria-hidden />
-                  Buscar anexos
-                </>
-              )}
-            </button>
-            <p className="mt-2 text-center text-xs text-zinc-500">
-              {rodando ? (
-                "Pode trocar de aba; o progresso aparece no título."
-              ) : motivo ? (
-                motivo
-              ) : (
-                <>
-                  {abreviarFundo(carteira!.nome)} ·{" "}
-                  {dataInicial === dataFim ? (
-                    <>
-                      {nomeDiaSemana(dataInicial).split("-")[0]}, {periodoTexto(dataInicial, dataFim)}
-                    </>
-                  ) : (
-                    periodoTexto(dataInicial, dataFim)
+              <div className="mb-5">
+                <h2 className="text-base font-semibold tracking-tight text-zinc-900">Nova consulta</h2>
+                <p className="text-xs text-zinc-500">Três passos e o robô faz o resto.</p>
+              </div>
+
+              <Passo n={1} feito={!!carteira} atual={passoAtual === 1}>
+                <FundoCombobox
+                  inputRef={fundoRef}
+                  carteiras={carteiras}
+                  atualizando={atualizando}
+                  erro={erroCarteiras && cache ? `Não consegui atualizar a lista (${erroCarteiras}). Mostrando a última salva.` : erroCarteiras}
+                  valor={carteiraId}
+                  onChange={setCarteiraId}
+                  favoritos={favoritos}
+                  onFavorito={alternarFavorito}
+                  recentes={recentes}
+                  onAtualizar={async () => {
+                    const n = await atualizarCarteiras(true);
+                    if (n !== null) avisar(`Lista atualizada · ${n} fundos`, "sucesso");
+                  }}
+                  desabilitado={rodando}
+                />
+              </Passo>
+
+              <Passo n={2} feito={!!carteira && datasOk} atual={passoAtual === 2}>
+                <SeletorData
+                  hoje={hoje}
+                  modo={modo}
+                  onModo={setModo}
+                  dataInicial={dataInicial}
+                  dataFim={dataFim}
+                  onChange={mudarDatas}
+                  desabilitado={rodando}
+                />
+              </Passo>
+
+              <Passo n={3} feito={estado.status === "pronto"} atual={passoAtual === 3} rodando={rodando} ultimo>
+                <p className="mb-2 text-sm font-medium text-zinc-800">Buscar</p>
+                <div className="-mx-2 mb-3 space-y-0.5">
+                  <Interruptor
+                    ligado={prefs.autoBaixar}
+                    onChange={(v) => setPrefs((p) => ({ ...p, autoBaixar: v }))}
+                    rotulo="Baixar o .zip ao terminar"
+                    icone={<Download className="size-4" aria-hidden />}
+                  />
+                  <Interruptor
+                    ligado={prefs.notificar}
+                    onChange={(v) => void alternarNotificacao(v)}
+                    rotulo="Avisar quando terminar"
+                    descricao="Se você estiver em outra aba"
+                    icone={<Bell className="size-4" aria-hidden />}
+                  />
+                </div>
+                <AnimatePresence>
+                  {avisoNotificacao && (
+                    <motion.p
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="mb-2 text-xs text-amber-700"
+                    >
+                      {avisoNotificacao}
+                    </motion.p>
                   )}
-                  <span className="ml-1.5 hidden text-zinc-400 sm:inline">
-                    <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 font-sans">{ehMac ? "⌘" : "Ctrl"}</kbd>
-                    +<kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 font-sans">Enter</kbd>
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-        </form>
+                </AnimatePresence>
 
-        <Historico
-          itens={historico}
-          agora={agora}
-          desabilitado={rodando}
-          onUsar={usarHistorico}
-          onRepetir={repetirHistorico}
-          onLimpar={() => setHistorico([])}
-        />
-      </div>
+                <BotaoBuscar podeRodar={podeRodar} rodando={rodando} pct={pct} rotulo={rotuloRodando} />
 
-      <div ref={resultadoRef} className="min-w-0 scroll-mt-4">
-        <PainelExecucao
-          estado={estado}
-          agora={agora}
-          autoBaixou={autoBaixou}
-          onCancelar={cancelar}
-          onBaixarZip={() => estado.zip && baixarBlob(estado.zip.blob, estado.zip.nome)}
-          onNova={novaConsulta}
-          onRepetir={() => estado.params && void executar(estado.params)}
-          onSugestao={sugestao}
-        />
+                <div className="mt-2.5 flex min-h-4 items-center justify-center gap-2 text-center text-xs text-zinc-500">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={resumo}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.15 }}
+                      className="truncate"
+                    >
+                      {resumo}
+                    </motion.span>
+                  </AnimatePresence>
+                  {!rodando && !motivo && (
+                    <span className="hidden shrink-0 items-center gap-0.5 text-zinc-400 sm:flex">
+                      <kbd className="rounded-md border border-zinc-200 bg-white px-1 font-sans text-[10px] shadow-sm">{ehMac ? "⌘" : "Ctrl"}</kbd>
+                      <kbd className="rounded-md border border-zinc-200 bg-white px-1 font-sans text-[10px] shadow-sm">Enter</kbd>
+                    </span>
+                  )}
+                </div>
+              </Passo>
+            </form>
+
+            <Historico
+              itens={historico}
+              agora={agora}
+              desabilitado={rodando}
+              onUsar={usarHistorico}
+              onRepetir={repetirHistorico}
+              onLimpar={() => setHistorico([])}
+            />
+          </motion.div>
+
+          <motion.div
+            ref={resultadoRef}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 220, damping: 26, delay: 0.08 }}
+            className="min-w-0 scroll-mt-24"
+          >
+            <PainelExecucao
+              estado={estado}
+              agora={agora}
+              autoBaixou={autoBaixou}
+              previa={{ fundo: carteira?.nome ?? null, dataInicial, dataFim }}
+              ehMac={ehMac}
+              onCancelar={cancelar}
+              onBaixarZip={() => estado.zip && baixarBlob(estado.zip.blob, estado.zip.nome)}
+              onNova={novaConsulta}
+              onRepetir={() => estado.params && void executar(estado.params)}
+              onSugestao={sugestao}
+            />
+          </motion.div>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

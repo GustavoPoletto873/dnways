@@ -50,7 +50,7 @@ export function FormLogin() {
   return (
     <div
       ref={cartaoRef}
-      className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm shadow-zinc-900/5 sm:p-7"
+      className="rounded-3xl border border-zinc-200/80 bg-white/80 p-6 shadow-[0_1px_2px_rgb(0_0_0/0.03),0_16px_40px_-20px_rgb(0_0_0/0.18)] backdrop-blur-xl sm:p-7"
     >
       <form
         action={acao}
@@ -97,7 +97,7 @@ export function FormLogin() {
               value={usuario}
               onChange={(e) => setUsuario(e.target.value)}
               aria-invalid={Boolean(estado.erro) || undefined}
-              className="h-11 w-full rounded-lg border border-zinc-300 bg-white pr-3 pl-9 text-[15px] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 aria-invalid:border-red-300"
+              className="h-12 w-full rounded-xl border border-zinc-200 bg-white pr-3 pl-9 text-[15px] text-zinc-900 shadow-sm shadow-zinc-900/[0.03] outline-none transition placeholder:text-zinc-400 hover:border-zinc-300 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 aria-invalid:border-red-300"
             />
           </div>
         </div>
@@ -119,7 +119,7 @@ export function FormLogin() {
               onBlur={() => setCapsLock(false)}
               aria-invalid={Boolean(estado.erro) || undefined}
               aria-describedby={capsLock ? "aviso-caps" : undefined}
-              className="h-11 w-full rounded-lg border border-zinc-300 bg-white pr-11 pl-9 text-[15px] text-zinc-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 aria-invalid:border-red-300"
+              className="h-12 w-full rounded-xl border border-zinc-200 bg-white pr-11 pl-9 text-[15px] text-zinc-900 shadow-sm shadow-zinc-900/[0.03] outline-none transition hover:border-zinc-300 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 aria-invalid:border-red-300"
             />
             <button
               type="button"
@@ -160,8 +160,12 @@ export function FormLogin() {
         <button
           type="submit"
           disabled={enviando}
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 text-[15px] font-medium text-white shadow-sm transition hover:bg-emerald-700 focus-visible:ring-4 focus-visible:ring-emerald-500/30 focus-visible:outline-none active:bg-emerald-800 disabled:cursor-wait disabled:opacity-80"
+          className="group relative inline-flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-[15px] font-semibold text-white shadow-lg shadow-emerald-600/30 transition hover:shadow-xl hover:shadow-emerald-600/40 focus-visible:ring-4 focus-visible:ring-emerald-500/30 focus-visible:outline-none active:scale-[0.98] disabled:cursor-wait disabled:opacity-90"
         >
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 w-1/4 -translate-x-full bg-gradient-to-r from-transparent via-white/45 to-transparent group-hover:animate-brilho"
+          />
           {enviando ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -170,7 +174,7 @@ export function FormLogin() {
           ) : (
             <>
               Entrar
-              <ArrowRight className="size-4" aria-hidden />
+              <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" aria-hidden />
             </>
           )}
         </button>

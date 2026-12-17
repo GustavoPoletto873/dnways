@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown, LoaderCircle, RefreshCw, Search, Star, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { ChevronDown, LoaderCircle, RefreshCw, Search, SearchX, Star, X } from "lucide-react";
 import { abreviarFundo, normalizar } from "@/lib/formatos";
+import { AvatarFundo } from "@/components/ui/AvatarFundo";
 
 export type Carteira = { id: string; nome: string };
 
@@ -29,9 +31,38 @@ function Destaque({ texto, busca }: { texto: string; busca: string }) {
   return (
     <>
       {texto.slice(0, i)}
-      <mark className="rounded-sm bg-emerald-100 text-emerald-900">{texto.slice(i, i + busca.length)}</mark>
+      <mark className="rounded-[3px] bg-emerald-200/70 px-px text-emerald-950">{texto.slice(i, i + busca.length)}</mark>
       {texto.slice(i + busca.length)}
     </>
+  );
+}
+
+function Estrela({ ativa }: { ativa: boolean }) {
+  return (
+    <span className="relative grid place-items-center">
+      <AnimatePresence>
+        {ativa && (
+          <motion.span
+            key="anel"
+            aria-hidden
+            className="absolute size-6 rounded-full border-2 border-amber-300"
+            initial={{ scale: 0.3, opacity: 1 }}
+            animate={{ scale: 1.6, opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5, ease: "easeOut" }}
+          />
+        )}
+      </AnimatePresence>
+      <motion.span
+        key={ativa ? "on" : "off"}
+        initial={{ scale: ativa ? 0.3 : 1, rotate: ativa ? -45 : 0 }}
+        animate={{ scale: 1, rotate: 0 }}
+        transition={{ type: "spring", stiffness: 500, damping: 14 }}
+        className="grid"
+      >
+        <Star className="size-4" fill={ativa ? "currentColor" : "none"} aria-hidden />
+      </motion.span>
+    </span>
   );
 }
 
@@ -64,9 +95,11 @@ export function FundoCombobox({
     if (!carteiras) return [];
     const q = normalizar(busca.trim());
     if (q) {
-      return carteiras
-        .filter((c) => normalizar(c.nome).includes(q) || normalizar(abreviarFundo(c.nome)).includes(q))
-        .map((carteira) => ({ carteira, secao: "Resultados" }));
+      const achados = carteiras.filter(
+        (c) => normalizar(c.nome).includes(q) || normalizar(abreviarFundo(c.nome)).includes(q),
+      );
+      const secao = `${achados.length} resultado${achados.length === 1 ? "" : "s"}`;
+      return achados.map((carteira) => ({ carteira, secao }));
     }
     const porId = new Map(carteiras.map((c) => [c.id, c]));
     const fav = favoritos.map((f) => porId.get(f)).filter((c): c is Carteira => !!c);
@@ -138,10 +171,11 @@ export function FundoCombobox({
   }
 
   const textoExibido = aberto ? busca : selecionada ? abreviarFundo(selecionada.nome) : "";
+  const mostrarAvatar = selecionada && !aberto;
 
   return (
     <div className="relative">
-      <div className="mb-1.5 flex items-center justify-between">
+      <div className="mb-2 flex items-center justify-between">
         <label htmlFor={id} className="text-sm font-medium text-zinc-800">
           Fundo
         </label>
@@ -149,18 +183,23 @@ export function FundoCombobox({
           type="button"
           onClick={onAtualizar}
           disabled={atualizando || desabilitado}
-          className="inline-flex items-center gap-1 rounded text-xs text-zinc-500 hover:text-zinc-900 disabled:opacity-50"
+          className="group inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
           title="Buscar a lista de fundos de novo no dnways"
         >
-          <RefreshCw className={`size-3 ${atualizando ? "animate-spin" : ""}`} aria-hidden />
-          {atualizando ? "Atualizando..." : "Atualizar lista"}
+          <RefreshCw
+            className={`size-3 transition-transform duration-500 ${atualizando ? "animate-spin" : "group-hover:rotate-180"}`}
+            aria-hidden
+          />
+          {atualizando ? "Atualizando…" : "Atualizar lista"}
         </button>
       </div>
 
       <div
-        className={`group flex h-11 items-center gap-2 rounded-lg border bg-white px-3 transition ${
-          aberto ? "border-emerald-600 ring-4 ring-emerald-600/10" : "border-zinc-300 hover:border-zinc-400"
-        } ${desabilitado ? "bg-zinc-50 opacity-70" : ""}`}
+        className={`relative flex h-12 items-center gap-2.5 rounded-xl border bg-white pr-3 pl-2 transition-all duration-200 ${
+          aberto
+            ? "border-emerald-500 shadow-[0_0_0_4px_rgb(16_185_129/0.12)]"
+            : "border-zinc-200 shadow-sm shadow-zinc-900/[0.03] hover:border-zinc-300 hover:shadow-md hover:shadow-zinc-900/5"
+        } ${desabilitado ? "pointer-events-none opacity-60" : "cursor-text"}`}
         onClick={() => {
           if (!aberto) {
             abrir();
@@ -168,11 +207,37 @@ export function FundoCombobox({
           }
         }}
       >
+        <span className="grid size-8 shrink-0 place-items-center">
+          <AnimatePresence mode="popLayout" initial={false}>
+            {carregando ? (
+              <motion.span key="c" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <LoaderCircle className="size-4 animate-spin text-zinc-400" aria-hidden />
+              </motion.span>
+            ) : mostrarAvatar ? (
+              <motion.span
+                key={`a-${selecionada.id}`}
+                initial={{ opacity: 0, scale: 0.5, rotate: -20 }}
+                animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                exit={{ opacity: 0, scale: 0.5 }}
+                transition={{ type: "spring", stiffness: 500, damping: 22 }}
+              >
+                <AvatarFundo nome={selecionada.nome} tamanho="sm" />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="s"
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.6 }}
+              >
+                <Search className="size-4 text-zinc-400" aria-hidden />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </span>
         {carregando ? (
-          <LoaderCircle className="size-4 shrink-0 animate-spin text-zinc-400" aria-hidden />
-        ) : (
-          <Search className="size-4 shrink-0 text-zinc-400" aria-hidden />
-        )}
+          <span className="h-3 flex-1 animate-varrer rounded-full bg-[linear-gradient(90deg,var(--color-zinc-100),var(--color-zinc-200),var(--color-zinc-100))] bg-[length:200%_100%]" />
+        ) : null}
         <input
           ref={inputRef}
           id={id}
@@ -184,7 +249,7 @@ export function FundoCombobox({
           autoComplete="off"
           spellCheck={false}
           disabled={desabilitado || carregando}
-          placeholder={carregando ? "Carregando fundos do dnways..." : "Buscar fundo pelo nome"}
+          placeholder={carregando ? "" : "Buscar fundo pelo nome"}
           value={textoExibido}
           title={selecionada?.nome}
           onBlur={() => {
@@ -197,97 +262,133 @@ export function FundoCombobox({
             if (!aberto) setAberto(true);
           }}
           onKeyDown={teclas}
-          className="h-full min-w-0 flex-1 bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400 disabled:cursor-not-allowed"
+          className={`h-full min-w-0 bg-transparent text-sm font-medium text-zinc-900 outline-none placeholder:font-normal placeholder:text-zinc-400 disabled:cursor-not-allowed ${
+            carregando ? "w-0" : "flex-1"
+          }`}
         />
-        {selecionada && !aberto && !desabilitado && (
-          <button
-            type="button"
-            aria-label="Limpar fundo"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onChange("");
-              inputRef.current?.focus();
-            }}
-            className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        )}
-        <ChevronDown
-          className={`size-4 shrink-0 text-zinc-400 transition ${aberto ? "rotate-180" : ""}`}
-          aria-hidden
-        />
+        <AnimatePresence>
+          {selecionada && !aberto && !desabilitado && (
+            <motion.button
+              type="button"
+              aria-label="Limpar fundo"
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.6 }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange("");
+                inputRef.current?.focus();
+              }}
+              className="rounded-md p-1 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700"
+            >
+              <X className="size-3.5" aria-hidden />
+            </motion.button>
+          )}
+        </AnimatePresence>
+        <motion.span animate={{ rotate: aberto ? 180 : 0 }} transition={{ type: "spring", stiffness: 400, damping: 25 }}>
+          <ChevronDown className="size-4 shrink-0 text-zinc-400" aria-hidden />
+        </motion.span>
       </div>
 
-      {erro && <p className="mt-1.5 text-xs text-red-600">{erro}</p>}
+      <AnimatePresence>
+        {erro && (
+          <motion.p
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mt-1.5 text-xs text-rose-600"
+          >
+            {erro}
+          </motion.p>
+        )}
+      </AnimatePresence>
 
-      {aberto && (
-        <ul
-          ref={listaRef}
-          id={listaId}
-          role="listbox"
-          aria-label="Fundos"
-          className="absolute z-30 mt-1.5 max-h-80 w-full overflow-auto rounded-lg border border-zinc-200 bg-white py-1 shadow-xl shadow-zinc-900/10"
-        >
-          {itens.length === 0 && (
-            <li className="px-3 py-6 text-center text-sm text-zinc-500">
-              Nenhum fundo com “{busca}”.
-            </li>
-          )}
-          {itens.map((it, i) => {
-            const novaSecao = i === 0 || itens[i - 1].secao !== it.secao;
-            const fav = favoritos.includes(it.carteira.id);
-            const curto = abreviarFundo(it.carteira.nome);
-            return (
-              <li key={`${it.secao}-${it.carteira.id}`} role="presentation">
-                {novaSecao && (
-                  <div className="px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                    {it.secao}
-                  </div>
-                )}
-                <div
-                  id={`${id}-op-${i}`}
-                  data-indice={i}
-                  role="option"
-                  aria-selected={it.carteira.id === valor}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseEnter={() => setAtivo(i)}
-                  onClick={() => escolher(it.carteira)}
-                  className={`group/op mx-1 flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm ${
-                    i === ativo ? "bg-zinc-100" : ""
-                  } ${it.carteira.id === valor ? "font-medium text-emerald-800" : "text-zinc-800"}`}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">
-                      <Destaque texto={curto} busca={busca.trim()} />
-                    </span>
-                    {curto !== it.carteira.nome && (
-                      <span className="block truncate text-xs font-normal text-zinc-400">{it.carteira.nome}</span>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={fav ? "Remover dos favoritos" : "Adicionar aos favoritos"}
-                    title={fav ? "Remover dos favoritos" : "Fixar no topo"}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onFavorito(it.carteira.id);
-                    }}
-                    className={`rounded p-1 transition ${
-                      fav ? "text-amber-500" : "text-zinc-300 opacity-0 hover:text-amber-500 group-hover/op:opacity-100"
-                    } ${i === ativo ? "opacity-100" : ""}`}
-                  >
-                    <Star className="size-4" fill={fav ? "currentColor" : "none"} aria-hidden />
-                  </button>
-                </div>
+      <AnimatePresence>
+        {aberto && (
+          <motion.ul
+            ref={listaRef}
+            id={listaId}
+            role="listbox"
+            aria-label="Fundos"
+            layoutScroll
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }}
+            transition={{ type: "spring", stiffness: 520, damping: 34 }}
+            style={{ transformOrigin: "top center" }}
+            className="rolagem-fina absolute z-30 mt-2 max-h-80 w-full overflow-auto rounded-2xl border border-zinc-200/80 bg-white/95 p-1.5 shadow-2xl shadow-zinc-900/15 backdrop-blur-xl"
+          >
+            {itens.length === 0 && (
+              <li className="flex flex-col items-center gap-2 px-3 py-8 text-center text-sm text-zinc-500">
+                <SearchX className="size-6 text-zinc-300" aria-hidden />
+                Nenhum fundo com “{busca}”.
               </li>
-            );
-          })}
-        </ul>
-      )}
+            )}
+            {itens.map((it, i) => {
+              const novaSecao = i === 0 || itens[i - 1].secao !== it.secao;
+              const fav = favoritos.includes(it.carteira.id);
+              const curto = abreviarFundo(it.carteira.nome);
+              const escolhido = it.carteira.id === valor;
+              return (
+                <li key={`${it.secao}-${it.carteira.id}`} role="presentation">
+                  {novaSecao && (
+                    <div className="sticky -top-1.5 z-10 -mx-1.5 bg-white/90 px-3.5 pt-2.5 pb-1 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase backdrop-blur">
+                      {it.secao}
+                    </div>
+                  )}
+                  <div
+                    id={`${id}-op-${i}`}
+                    data-indice={i}
+                    role="option"
+                    aria-selected={escolhido}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setAtivo(i)}
+                    onClick={() => escolher(it.carteira)}
+                    className="group/op relative flex cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-sm"
+                  >
+                    {i === ativo && (
+                      <motion.span
+                        layoutId={`${id}-ativo`}
+                        aria-hidden
+                        className="absolute inset-0 rounded-xl bg-zinc-100"
+                        transition={{ type: "spring", stiffness: 700, damping: 45 }}
+                      />
+                    )}
+                    <AvatarFundo nome={it.carteira.nome} tamanho="sm" className="relative" />
+                    <span className="relative min-w-0 flex-1">
+                      <span className={`block truncate ${escolhido ? "font-semibold text-emerald-800" : "text-zinc-800"}`}>
+                        <Destaque texto={curto} busca={busca.trim()} />
+                      </span>
+                      {curto !== it.carteira.nome && (
+                        <span className="block truncate text-xs text-zinc-400">{it.carteira.nome}</span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label={fav ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+                      title={fav ? "Remover dos favoritos" : "Fixar no topo"}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onFavorito(it.carteira.id);
+                      }}
+                      className={`relative rounded-lg p-1.5 transition ${
+                        fav
+                          ? "text-amber-500 hover:bg-amber-50"
+                          : `text-zinc-300 hover:bg-white hover:text-amber-500 ${i === ativo ? "opacity-100" : "opacity-0 group-hover/op:opacity-100"}`
+                      }`}
+                    >
+                      <Estrela ativa={fav} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
