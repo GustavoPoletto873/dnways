@@ -3,8 +3,8 @@ import { COOKIE_SESSAO, loginAtivo, tokenValido } from "@/lib/sessao";
 
 /**
  * Exige login no app inteiro (tela /login + cookie de sessão assinado).
- * Defina APP_USER e APP_PASSWORD nas variáveis de ambiente da Vercel.
- * Na Vercel, sem APP_PASSWORD o app fica bloqueado: ele dispara downloads
+ * O login é o mesmo do dnways (DNWAYS_USER / DNWAYS_PASS).
+ * Na Vercel, sem essas variáveis o app fica bloqueado: ele dispara downloads
  * com a conta do dnways e não pode ficar aberto para quem tiver o link.
  */
 const PUBLICAS = new Set(["/login", "/api/sair"]);
@@ -14,7 +14,7 @@ export function proxy(request: NextRequest) {
 
   if (!loginAtivo()) {
     if (process.env.VERCEL) {
-      return new NextResponse("Configure APP_PASSWORD nas variáveis de ambiente do projeto.", { status: 503 });
+      return new NextResponse("Configure DNWAYS_USER e DNWAYS_PASS nas variáveis de ambiente do projeto.", { status: 503 });
     }
     // Desenvolvimento local sem senha: app aberto, sem tela de login.
     return pathname === "/login" ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();

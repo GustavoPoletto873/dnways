@@ -30,7 +30,7 @@ export async function entrar(anterior: EstadoLogin, form: FormData): Promise<Est
   if (!conferirCredenciais(usuario, senha)) {
     // Atraso fixo: deixa lento quem tenta adivinhar a senha.
     await new Promise((r) => setTimeout(r, 800));
-    return { erro: "Usuário ou senha incorretos. Confira e tente de novo.", tentativa: anterior.tentativa + 1 };
+    return { erro: "Usuário ou senha incorretos. São os mesmos do dnways (REC | Planner).", tentativa: anterior.tentativa + 1 };
   }
 
   const segundos = lembrar ? DURACAO_LEMBRAR : DURACAO_SESSAO;

@@ -21,13 +21,13 @@ export default function Login() {
             <FileDown className="size-6" aria-hidden />
           </span>
           <h1 className="mt-4 text-xl font-semibold tracking-tight text-zinc-900">Anexos das cessões</h1>
-          <p className="mt-1 text-sm text-zinc-500">Entre para baixar os anexos das cargas do dnways.</p>
+          <p className="mt-1 text-sm text-zinc-500">Entre com o mesmo usuário e senha do dnways.</p>
         </div>
 
         <FormLogin />
 
         <p className="mt-6 text-center text-xs leading-relaxed text-zinc-500">
-          Acesso restrito. Se você não tem a senha, peça a quem cuida do app.
+          Acesso restrito à conta do dnways usada pelo robô. Se você não tem a senha, peça a quem cuida do app.
         </p>
       </div>
     </main>

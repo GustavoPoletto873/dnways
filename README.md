@@ -31,7 +31,7 @@ cp .env.example .env.local   # preencha DNWAYS_USER e DNWAYS_PASS
 npm run dev
 ```
 
-Abra http://localhost:3000. Sem `APP_PASSWORD` no `.env.local`, o app abre direto, sem tela de login (só em ambiente local).
+Abra http://localhost:3000 e entre com o mesmo usuário e senha do dnways (os do `.env.local`).
 
 Para ver o navegador trabalhando: `HEADLESS=false npm run dev`.
 
@@ -42,14 +42,12 @@ Para ver o navegador trabalhando: `HEADLESS=false npm run dev`.
    ```bash
    vercel env add DNWAYS_USER
    vercel env add DNWAYS_PASS
-   vercel env add APP_USER
-   vercel env add APP_PASSWORD
    ```
 3. `vercel deploy` (preview) ou `vercel deploy --prod`.
 
-Na Vercel, sem `APP_PASSWORD` o app responde 503: ele usa a conta do dnways e não pode ficar aberto para quem tiver o link.
+O login do app é o mesmo do dnways: quem entra usa `DNWAYS_USER` e `DNWAYS_PASS`. Na Vercel, sem essas variáveis o app responde 503, porque ele usa a conta do dnways e não pode ficar aberto para quem tiver o link.
 
-Trocar a `APP_PASSWORD` (e fazer um novo deploy) desconecta todo mundo que estava logado.
+Se a senha do dnways mudar, atualize a `DNWAYS_PASS` na Vercel e faça um novo deploy: o robô e o login passam a usar a senha nova, e quem estava logado precisa entrar de novo.
 
 ### Configuração
 
@@ -68,6 +66,6 @@ O robô para sozinho cerca de 45 s antes do limite e avisa quantas cargas faltar
 - `POST /api/baixar` transmite o progresso e os arquivos em NDJSON (pedaços em base64). Uma resposta comum da Vercel é limitada a 4,5 MB, mas uma resposta transmitida não tem esse limite.
 - `GET /api/carteiras` lê a lista de fundos do próprio dnways e guarda por 1 h.
 - O `.zip` é montado no navegador (JSZip).
-- Login: `src/proxy.ts` manda para `/login` quem não tem sessão (as rotas da API respondem 401). A tela fica em `src/app/login/`; ao entrar, o servidor grava um cookie `HttpOnly` assinado com uma chave tirada da `APP_PASSWORD` (`src/lib/sessao.ts`). "Continuar conectado" vale 30 dias; sem essa opção, a sessão acaba ao fechar o navegador (no máximo 12 h). "Sair" chama `POST /api/sair`.
+- Login: `src/proxy.ts` manda para `/login` quem não tem sessão (as rotas da API respondem 401). A tela fica em `src/app/login/`; ao entrar, o servidor grava um cookie `HttpOnly` assinado com uma chave tirada da `DNWAYS_PASS` (`src/lib/sessao.ts`). "Continuar conectado" vale 30 dias; sem essa opção, a sessão acaba ao fechar o navegador (no máximo 12 h). "Sair" chama `POST /api/sair`.
 
 Diagnóstico: com `DEBUG_DNWAYS=/caminho/print.png`, quando a consulta volta vazia o robô salva uma captura de tela e mostra no log o que foi enviado.

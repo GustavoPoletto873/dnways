@@ -1,9 +1,12 @@
 import { createHash, createHmac, scryptSync, timingSafeEqual } from "node:crypto";
 
 /**
- * Sessão do app num cookie assinado (HMAC-SHA256), sem banco.
- * A chave sai da APP_PASSWORD (ou de SESSION_SECRET, se existir): trocar a
- * senha derruba todas as sessões abertas.
+ * Login do app = o mesmo usuário e senha do dnways (DNWAYS_USER / DNWAYS_PASS),
+ * as variáveis que o robô já usa. Não há uma senha separada para o app.
+ *
+ * A sessão fica num cookie assinado (HMAC-SHA256), sem banco. A chave sai da
+ * DNWAYS_PASS (ou de SESSION_SECRET, se existir): trocar a senha derruba todas
+ * as sessões abertas.
  */
 
 export const COOKIE_SESSAO = "dnways_sessao";
@@ -11,19 +14,23 @@ export const DURACAO_LEMBRAR = 30 * 24 * 60 * 60; // 30 dias, em segundos
 export const DURACAO_SESSAO = 12 * 60 * 60; // 12 h quando não marca "continuar conectado"
 
 export function usuarioDoApp() {
-  return (process.env.APP_USER || "denver").trim();
+  return (process.env.DNWAYS_USER || "").trim();
 }
 
-/** Sem APP_PASSWORD o login fica desligado (só faz sentido no computador local). */
+function senhaDoApp() {
+  return process.env.DNWAYS_PASS || "";
+}
+
+/** Sem as credenciais do dnways o login fica desligado (só faz sentido no computador local). */
 export function loginAtivo() {
-  return Boolean(process.env.APP_PASSWORD);
+  return Boolean(usuarioDoApp() && senhaDoApp());
 }
 
 let chaveEmCache: { origem: string; chave: Buffer } | null = null;
 
 function chave(): Buffer {
-  const origem = process.env.SESSION_SECRET || process.env.APP_PASSWORD || "";
-  if (!origem) throw new Error("APP_PASSWORD não configurada.");
+  const origem = process.env.SESSION_SECRET || senhaDoApp();
+  if (!origem) throw new Error("DNWAYS_PASS não configurada.");
   if (chaveEmCache?.origem !== origem) {
     // scrypt deixa caro adivinhar a senha a partir de um cookie vazado.
     chaveEmCache = { origem, chave: scryptSync(origem, "dnways-anexos:sessao", 32) };
@@ -42,8 +49,8 @@ function iguais(a: string, b: string) {
 }
 
 export function conferirCredenciais(usuario: string, senha: string) {
-  const senhaCerta = process.env.APP_PASSWORD || "";
-  const usuarioOk = iguais(usuario.trim().toLowerCase(), usuarioDoApp().toLowerCase());
+  const senhaCerta = senhaDoApp();
+  const usuarioOk = usuarioDoApp() !== "" && iguais(usuario.trim().toLowerCase(), usuarioDoApp().toLowerCase());
   const senhaOk = senhaCerta !== "" && iguais(senha, senhaCerta);
   return usuarioOk && senhaOk;
 }
